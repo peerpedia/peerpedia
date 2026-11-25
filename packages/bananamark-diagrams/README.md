@@ -8,16 +8,18 @@ It does not replace `bananamark-tikz`; use that plugin for full TeX compatibilit
 
 Install the package and its BananaMark peer. The package is currently maintained
 in this repository and can be installed from an `npm pack` tarball; it has not
-been published to npm. For the currently pinned upstream releases, add these
-root overrides to the consuming application's `package.json` before installing:
+been published to npm. A new consumer can install the candidate tarball with
+ordinary npm defaults; no consumer `overrides` or installation scripts are needed.
+The supported BananaMark peer ranges are `^0.1.0 || ^0.3.0`. New installations
+select BananaMark 0.3; existing Peerpedia installations continue using their
+already patched BananaMark 0.1 setup. The plugin does not repair an application's
+separately pinned old BananaMark dependencies.
 
-```json
-{ "overrides": { "markdown-it": "15.0.3", "lodash-es": "4.18.1", "katex": "0.18.4" } }
-```
-
-These are the same security fixes applied by Peerpedia. npm does not inherit a
-dependency's overrides, so a tarball installation also needs them at the root.
-The standalone installation test verifies this recipe and audits its actual graph.
+TikZKit ships with its tested, corrected KaTeX/lodash dependency graph through
+npm's `bundleDependencies`. This changes where those dependencies are delivered,
+not the compiler API or offline functionality. Full offline browser builds still
+embed the same engine resources. For the default BananaMark 0.3 peer, use Node
+22.22.2+, 24.15.0+ or 26+ within those supported release lines.
 
 ```js
 import { createProcessor } from "bananamark";
@@ -116,9 +118,16 @@ npm ci --ignore-scripts --prefix packages/bananamark-diagrams
 npm test --prefix packages/bananamark-diagrams
 npm run typecheck --prefix packages/bananamark-diagrams
 npm run test:package --prefix packages/bananamark-diagrams
+npm run check:release --prefix packages/bananamark-diagrams
 ```
 
 The last command packs and installs into a temporary directory outside the
 repository, verifies the standard BananaMark API and selected browser build,
 checks notices, and audits the installed dependency graph. It requires registry
 access during installation and auditing; rendering itself is offline.
+
+The package-local `.npmrc` uses a nested dependency layout so npm can install the
+bundled compiler graph with its pinned corrections reproducibly. It is not
+included in consumer tarballs. [Release preparation](RELEASING.md) documents the
+check-only workflow and how to retain an audited candidate with its checksum.
+Preparing or checking the package never publishes it.
