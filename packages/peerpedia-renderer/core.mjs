@@ -6,6 +6,14 @@ import { dialectOptions, numbering } from "./dialect.js";
 import { diagramFences } from "@peerpedia/bananamark-diagrams/svg";
 import { inspectChapter } from "./chapter-title.js";
 
+import {
+  PAPER_LIMITS,
+  byteLength,
+  diagramSizes,
+  diagramIssue,
+  validatePaper,
+} from "./validation.mjs";
+
 const dialect = defineDialect(dialectOptions);
 
 /** @param {import("parse5").DefaultTreeAdapterMap["node"]} node
@@ -32,9 +40,6 @@ function* htmlNodes(node) {
 /** Create an isolated renderer with explicit host capabilities.
  * @param {RenderPlatform} platform @returns {(input:DocumentInput)=>Promise<RenderedDocument|{images:boolean}>} */
 export function createDocumentRenderer(platform) {
-  const encoder = new TextEncoder();
-  /** @param {string} value @returns {number} */
-  const byteLength = (value) => encoder.encode(value).byteLength;
   /** @type {LRUCache<string, CompiledChapter>} */
   const chapters = new LRUCache({ max: 256, maxSize: 16 * 1024 * 1024 });
 
@@ -45,11 +50,11 @@ export function createDocumentRenderer(platform) {
   /** @type {LRUCache<string,boolean>} */
   const validated = new LRUCache({ max: 256 });
 
-  /** @param {string} source @returns {ReturnType<typeof inspectChapter>} */
+  /** @param {string} source @returns {ReturnType<typeof inspectChapter> & {diagrams:number[]}} */
   function sourceInfo(source) {
     const cached = sources.get(source);
     if (cached) return cached;
-    const info = inspectChapter(source);
+    const info = { ...inspectChapter(source), diagrams: diagramSizes(source) };
     sources.set(source, info, {
       size: Math.max(1, byteLength(source) + byteLength(info.title)),
     });
@@ -117,23 +122,22 @@ export function createDocumentRenderer(platform) {
     let diagramCount = 0;
     if (diagrams) {
       for (const fence of diagramFences(result.html).fences) {
-        if (previousDiagrams + ++diagramCount > 32)
-          throw new Error("Keep each paper below 32 diagrams.");
-        if (byteLength(fence.source) > 32768)
-          throw new Error("Keep each diagram below 32 KB.");
+        const issue = diagramIssue(
+          previousDiagrams + ++diagramCount,
+          byteLength(fence.source),
+        );
+        if (issue) throw new Error(issue);
       }
       // Inspect only the renderer's diagram placeholders. The library replaces them
       // with SVG; ordinary chapters pass through as a single immutable string.
       for (const match of result.html.matchAll(
         /<span(?: id="[^"]*")? class="bm-math-rendered(?: bm-math-display)? bm-tikz-source" data-tex="([^"]*)"/g,
       )) {
-        if (previousDiagrams + ++diagramCount > 32)
-          throw new Error("Keep each paper below 32 diagrams.");
-        if (
-          byteLength(match[1]) > 32768 &&
-          byteLength(decodeHTMLAttribute(match[1])) > 32768
-        )
-          throw new Error("Keep each diagram below 32 KB.");
+        const issue = diagramIssue(
+          previousDiagrams + ++diagramCount,
+          byteLength(decodeHTMLAttribute(match[1])),
+        );
+        if (issue) throw new Error(issue);
       }
       if (diagramCount) result.html = await diagrams.render(result.html, info);
     }
@@ -172,10 +176,26 @@ export function createDocumentRenderer(platform) {
     ];
     if (
       !pages.length ||
-      pages.length > 64 ||
+      pages.length > PAPER_LIMITS.chapters ||
       byteLength(JSON.stringify(input)) > 2_000_000
     )
       throw new Error("Document is too large.");
+    const issues = validatePaper(
+      pages.map(
+        /** @param {Page} page @returns {{path:string,source:string}} */ (
+          page,
+        ) => ({ path: page.id + ".md", source: page.markdown }),
+      ),
+      input.bibliography
+        ? { path: "bibliography", source: input.bibliography }
+        : undefined,
+      /** @param {string} source @returns {number[]} */ (source) =>
+        sourceInfo(source).diagrams,
+    );
+    if (issues.length)
+      throw Object.assign(new Error(issues[0].message), {
+        file: issues[0].path,
+      });
     const reader = input.reader || "",
       prefix = input.prefix || "";
     /** @param {string} key @returns {string} */
@@ -284,8 +304,8 @@ export function createDocumentRenderer(platform) {
         }
         validated.set(sourceKeys[i], true);
         diagramCount += compiled.diagramCount;
-        if (diagramCount > 32)
-          throw new Error("Keep each paper below 32 diagrams.");
+        const issue = diagramIssue(diagramCount, 0);
+        if (issue) throw new Error(issue);
         rendered.push({
           id: page.id,
           title: titles[i],

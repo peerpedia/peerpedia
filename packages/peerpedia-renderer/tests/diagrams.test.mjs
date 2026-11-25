@@ -67,7 +67,7 @@ test("mixed engines share source and paper limits, including cached chapters", /
       source: fence("typst", "a".repeat(32769)),
       diagrams: true,
     }),
-    /32 KB/,
+    /32 KiB/,
   );
   const source = Array.from(
     { length: 33 },

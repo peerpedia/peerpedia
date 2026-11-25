@@ -23,6 +23,9 @@ export interface ProjectEvent {
   paths: readonly string[];
 }
 
+export type ProjectState = { snapshot: ProjectSnapshot; error?: never } | { snapshot?: never; error: ProjectReadError };
+export type ProjectListener = (event: ProjectEvent, state: ProjectState) => void;
+
 export interface MergeCommit { expectedDigest: string; binding: RemoteBinding; revision: string }
 
 export interface ProjectStore {
@@ -34,7 +37,7 @@ export interface ProjectStore {
   create(root: string, changes: readonly FileChange[], initialBinding?: RemoteBinding): Promise<ProjectSnapshot>;
   apply(root: string, expectedRevision: string, changes: readonly FileChange[], merge?: MergeCommit): Promise<ProjectSnapshot>;
   /** Report the initial disk state and subsequent changes with project-relative paths. */
-  watch(root: string, listener: (event: ProjectEvent) => void): () => void;
+  watch(root: string, listener: ProjectListener): () => void;
 }
 
 function configObject(value: unknown, keys: ReadonlySet<string>, label: string): Record<string, unknown> {

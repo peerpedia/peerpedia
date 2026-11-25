@@ -83,3 +83,28 @@ test("embedded examples prefix fragment and SVG references without changing name
     '<svg xmlns="http://www.w3.org/2000/svg"><defs><clipPath id="help-clip"><path d="M0 0"></path></clipPath></defs><use xlink:href="#help-clip" clip-path="url(#help-clip)"></use><text>α &amp; β</text></svg><a id="help-jump" href="#help-clip">Go</a><a href="https://example.test/#clip">External</a>',
   );
 });
+
+test("preflight checks mixed diagram engines and complete text before compilation", /** @returns {Promise<void>} */ async () => {
+  const render = createDocumentRenderer({ hash });
+  const mixed = ["tikz", "typst", "cetz", "tikzkit"]
+    .map(
+      /** @param {string} language @returns {string} */ (language) =>
+        `~~~${language}\nx\n~~~\n`,
+    )
+    .join("\n");
+  await assert.rejects(
+    render({ source: mixed.repeat(8) + "~~~cetz\nx\n~~~" }),
+    /32 diagrams/,
+  );
+  await assert.rejects(
+    render({
+      pages: [{ id: "chapter", markdown: "x".repeat(1024 * 1024) }],
+      bibliography: "x",
+    }),
+    /1 MiB/,
+  );
+  await assert.rejects(
+    render({ source: "~~~typst\n" + "x\n".repeat(16385) + "~~~" }),
+    /32 KiB/,
+  );
+});

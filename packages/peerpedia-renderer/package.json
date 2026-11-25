@@ -9,7 +9,8 @@
     "./core": "./core.mjs",
     "./dialect": "./dialect.js",
     "./chapter-title": "./chapter-title.js",
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./validation": "./validation.mjs"
   },
   "files": [
     "*.mjs",

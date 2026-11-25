@@ -9,7 +9,7 @@ import { MarkdownView, type App, type Editor } from "obsidian";
 import { vaultPath } from "../project/path-identity";
 import type { ChapterLanguage, ProjectAnalysis, WritingAnalysis } from "../language/analysis";
 import { isManuscriptPath, pathKey } from "../project/paths";
-import { CONFIG_PATH, projectMembers, projectRevision, sourceDigest, type ProjectEvent } from "../project/store";
+import { CONFIG_PATH, projectMembers, projectRevision, sourceDigest, type ProjectEvent, type ProjectState } from "../project/store";
 import type { PaperConfig, ProjectSnapshot, SourceFile } from "../project/types";
 import { LanguageWorker } from "./language-worker";
 import { VaultProjectStore } from "./vault-store";
@@ -75,7 +75,6 @@ export function withEditorSources(disk: ProjectSnapshot, read: (path: string) =>
 }
 
 export class WritingProjects {
-  private readonly store: VaultProjectStore;
   private readonly roots = new Map<string, ProjectEntry>();
   private readonly editors = new Map<EditorView, string>();
   private readonly knownRoots = new Map<string, string | null>();
@@ -93,9 +92,8 @@ export class WritingProjects {
     private readonly base: string,
     private readonly changed: () => void,
     private readonly worker: LanguageWorker,
-  ) {
-    this.store = new VaultProjectStore(base, app.vault);
-  }
+    private readonly store: VaultProjectStore,
+  ) {}
 
   attach(view: EditorView, path: string | null): void {
     if (this.disposed || (this.editors.get(view) ?? null) === path) return;
@@ -207,21 +205,19 @@ export class WritingProjects {
   private watch(root: string): void {
     const entry: ProjectEntry = { root, stop: (): void => {}, disk: null, read: null };
     this.roots.set(root, entry);
-    entry.stop = this.store.watch(root, (_event: ProjectEvent): void => this.load(entry));
-    this.load(entry);
-  }
-
-  private load(entry: ProjectEntry): void {
-    const pending = this.store.read(entry.root).catch((): null => null);
-    entry.read = pending;
-    entry.disk = null;
-    this.invalidate(vaultPath(entry.root, CONFIG_PATH));
-    void pending.then((disk: ProjectSnapshot | null): void => {
-      if (this.roots.get(entry.root) !== entry || entry.read !== pending) return;
+    let settle!: (disk: ProjectSnapshot | null) => void;
+    entry.read = new Promise<ProjectSnapshot | null>((resolve: (disk: ProjectSnapshot | null) => void): void => { settle = resolve; });
+    const stop = this.store.watch(root, (_event: ProjectEvent, state: ProjectState): void => {
+      if (this.roots.get(root) !== entry) return;
+      const disk = state.snapshot ?? null;
+      settle(disk);
+      const loading = entry.read !== null;
       entry.read = null;
+      if (!loading && entry.disk === disk) return;
       entry.disk = disk;
-      this.invalidate(vaultPath(entry.root, CONFIG_PATH));
+      this.invalidate(vaultPath(root, CONFIG_PATH));
     });
+    entry.stop = (): void => { stop(); settle(null); };
   }
 
   private editorSources(): ReadonlyMap<string, Editor> {

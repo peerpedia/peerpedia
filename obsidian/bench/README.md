@@ -28,3 +28,17 @@ proof of improvement over an earlier version.
 The fixture intentionally exercises repeated text and equations. Real TikZ and
 font delivery are covered by the offline host acceptance test; invalid TikZ and
 timeout/recovery remain covered by the shared-renderer prototype harness.
+
+To measure the directory panel, preview and language service together, use:
+
+```sh
+.test-tools/obsidian-ci/bin/python obsidian/bench/observation.py /Applications/Obsidian.app /absolute/path/to/peerpedia /absolute/path/to/evidence
+```
+
+This disposable offline host instruments the actual project-store read method,
+opens all three consumers, and samples five external edits and five editor edits.
+`results.json` records initial and per-change full-project reads plus time from
+an editor edit to the updated preview status (5 ms polling resolution). Run old
+and new packages separately; these samples are diagnostic, not a statistical
+performance guarantee. The runner does not contact an account or modify an
+installed vault.

@@ -10,10 +10,10 @@ import { LanguageWorker } from "../host/language-worker";
 import { openBuffers } from "../host/file-events";
 import { VaultProjectStore } from "../host/vault-store";
 import { chapterTitleEdit, changeMembership, configChange, newPaper, reorderChapter } from "../project/management";
-import { RECOVERY_DIR, type RecoveryNotice } from "../project/recovery";
-import { CONFIG_PATH, projectMembers, type FileChange, type ProjectEvent } from "../project/store";
+import { type RecoveryNotice } from "../project/recovery";
+import { CONFIG_PATH, projectMembers, type FileChange, type ProjectEvent, type ProjectState } from "../project/store";
 import type { ChapterSpec, ProjectSnapshot, SourceFile } from "../project/types";
-import { ConflictModal, errorMessage, openLocalFile } from "./conflict-modal";
+import { ConflictModal, errorMessage, openLocalFile, revealRecovery } from "./conflict-modal";
 
 import type { BindingVersion } from "../remote/binding";
 import { checkProject } from "../remote/controller";
@@ -85,9 +85,16 @@ export class ProjectPanel extends ItemView {
       const records = await this.store.recovery(root);
       if (selection !== this.selection) return;
       this.records = records;
-      this.stop = this.store.watch(root, (_event: ProjectEvent): void => { void this.reload(); });
+      this.render();
+      this.stop = this.store.watch(root, (_event: ProjectEvent, state: ProjectState): void => {
+        if (selection !== this.selection) return;
+        // Supersede an older explicit refresh before accepting the shared result.
+        ++this.readId;
+        if (state.snapshot && this.snapshot?.revision === state.snapshot.revision) return;
+        this.snapshot = state.snapshot ?? null;
+        this.render(state.error);
+      });
     } catch (error: unknown) { if (selection === this.selection) this.render(error); return; }
-    await this.reload();
   }
 
   moved(from: string, to: string): void {
@@ -110,34 +117,10 @@ export class ProjectPanel extends ItemView {
     }
   }
 
-  async revealRecovery(root: string, record: RecoveryNotice): Promise<void> {
-    const form = new Modal(this.app);
-    form.setTitle("Recovery files");
-    styleModal(form,true);
-    form.contentEl.createEl("p", { text: record.message });
-    try {
-      const files = await this.store.recoveryFiles(root, record.transactionId);
-      for (const file of files) {
-        form.contentEl.createEl("h4", { text: file.path });
-        for (const version of file.versions) {
-          const details = form.contentEl.createEl("details");
-          details.createEl("summary", { text: version.label });
-          details.createEl("pre", { text: version.text });
-        }
-      }
-    } catch { form.contentEl.createEl("p", { text: "Some content could not be read. Check the original files in the recovery folder." }); }
-    button(form.contentEl, "Reveal in Finder", (): void => {
-      void this.store.localPath(root, RECOVERY_DIR + "/" + record.transactionId)
-        .then((path: string): Promise<void> => openLocalFile(path, true))
-        .catch((error: unknown): void => { new Notice(errorMessage(error)); });
-    });
-    form.open();
-  }
-
   private async conflict(root: string, error: unknown): Promise<void> {
     const records = await this.store.recovery(root).catch((): RecoveryNotice[] => []);
     if (this.root === root) { this.records = records; this.snapshot = null; await this.reload(); }
-    new ConflictModal(this.app, error, records, (record: RecoveryNotice): Promise<void> => this.revealRecovery(root, record)).open();
+    new ConflictModal(this.app, error, records, (record: RecoveryNotice): Promise<void> => revealRecovery(this.app, this.store, root, record)).open();
   }
 
   private async save(project: ProjectSnapshot, changes: readonly FileChange[]): Promise<void> {
@@ -224,7 +207,7 @@ export class ProjectPanel extends ItemView {
       for (const record of this.records) {
         recovery.createEl("p",{text:record.message});
         button(recovery,"Review saved versions",(): void => {
-          void this.revealRecovery(root!,record).catch((err: unknown): void => { new Notice(errorMessage(err)); });
+          void revealRecovery(this.app, this.store, root!, record).catch((err: unknown): void => { new Notice(errorMessage(err)); });
         });
       }
     }
@@ -393,10 +376,9 @@ export class ProjectPanel extends ItemView {
       this.checkError = undefined;
       refresh();
       void checkProject(project.root,new PeerpediaApi(binding.origin,this.transport),this.store,digest)
-        .then(async (result: RemoteCheck): Promise<void> => {
-          const version = await this.store.readBindingVersion(project.root);
+        .then((result: RemoteCheck & {version: BindingVersion}): void => {
           if (selection !== this.selection) return;
-          this.binding = version;
+          this.binding = result.version;
           this.observation = result;
         }).catch((err: unknown): void => { if (selection === this.selection) this.checkError = errorMessage(err); })
         .finally((): void => { if (selection === this.selection) { this.checking = false; this.render(); refresh(); } });

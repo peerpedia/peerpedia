@@ -12,7 +12,7 @@ import type { PublicationDocument } from "../project/publication";
 import type { RenderService } from "../preview/browser-renderer-client";
 import { bindSourceButton, chapterPath, locatePreview, pageForSource, previewMember, rawCoordinates, targetPath } from "../preview/source-map";
 import { pathKey } from "../project/path-identity";
-import { CONFIG_PATH, type ProjectStore } from "../project/store";
+import { CONFIG_PATH, type ProjectStore, type ProjectEvent, type ProjectState } from "../project/store";
 import type { ProjectSnapshot, SourceFile } from "../project/types";
 import { iconButton } from "./controls";
 import { errorMessage } from "./conflict-modal";
@@ -26,7 +26,6 @@ export class PreviewView extends ItemView {
   private disk?: ProjectSnapshot;
   private project?: ProjectSnapshot;
   private stop?: () => void;
-  private readId = 0;
   private controller: PreviewController;
   private status!: HTMLElement;
   private position!: HTMLElement;
@@ -65,7 +64,6 @@ export class PreviewView extends ItemView {
   async selectRoot(root: string): Promise<void> {
     if (root === this.root || this.closed) return;
     this.stop?.();
-    ++this.readId;
     this.root = root;
     this.disk = this.project = undefined;
     this.shown = this.page = this.cursor = this.sourceHint = this.coordinates = undefined;
@@ -75,8 +73,10 @@ export class PreviewView extends ItemView {
     this.chapters?.replaceChildren();
     this.controller.reset();
     try {
-      this.stop = this.store.watch(root, (): void => { void this.reload(root); });
-      await this.reload(root);
+      this.stop = this.store.watch(root, (_event: ProjectEvent, state: ProjectState): void => {
+        if (this.root !== root || this.closed) return;
+        this.receive(state);
+      });
     } catch (error: unknown) { this.controller.unavailable({message: errorMessage(error)}); }
   }
 
@@ -112,26 +112,21 @@ export class PreviewView extends ItemView {
   override async onClose(): Promise<void> {
     this.closed = true;
     this.stop?.();
-    ++this.readId;
     this.controller.dispose();
   }
 
-  private async reload(root: string): Promise<void> {
-    const id = ++this.readId;
-    try {
-      const disk = await this.store.read(root);
-      if (id !== this.readId) return;
-      this.disk = disk;
-      const source = this.pendingSource ?? (!this.cursor ? this.app.workspace.getActiveViewOfType(MarkdownView) : null);
-      this.pendingSource = undefined;
-      if (source?.file) this.editorMoved(source.leaf, source.editor, source.file.path, false, true);
-      this.updateBuffers();
-    } catch (error: unknown) {
-      if (id !== this.readId) return;
-      this.disk = undefined;
-      this.project = undefined;
-      this.controller.unavailable({message: errorMessage(error)});
+  private receive(state: ProjectState): void {
+    if (state.error) {
+      this.disk = this.project = undefined;
+      this.controller.unavailable({message: errorMessage(state.error)});
+      return;
     }
+    if (this.disk === state.snapshot) return;
+    this.disk = state.snapshot;
+    const source = this.pendingSource ?? (!this.cursor ? this.app.workspace.getActiveViewOfType(MarkdownView) : null);
+    this.pendingSource = undefined;
+    if (source?.file) this.editorMoved(source.leaf, source.editor, source.file.path, false, true);
+    this.updateBuffers();
   }
 
   private updateBuffers(): void {

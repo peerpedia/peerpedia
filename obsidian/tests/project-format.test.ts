@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 import type { EventRef, TAbstractFile, Vault } from "obsidian";
 import { afterEach, expect, test, vi } from "vitest";
 
+import { AnchoredFiles } from "../src/project/anchored-files";
 import { VaultProjectStore } from "../src/host/vault-store";
 import { projectMembers } from "../src/project/members";
 import { toPublicationDocument, validateProject } from "../src/project/document";
@@ -326,20 +327,20 @@ test("watch observes explicit members and a declared bibliography without Obsidi
   subscriptions.push(stop);
   await vi.waitFor((): void => expect(listener).toHaveBeenCalledWith({
     kind: "changed", paths: ["paper.json", "chapters/z-intro.md", "chapters/a-proof.md", "references.yaml"],
-  }));
+  }, expect.objectContaining({snapshot: expect.any(Object)})));
   listener.mockClear();
   const draft = join(root, "scratch.md");
   await writeFile(draft, "unrelated");
   vault.emit("create", "paper/scratch.md");
   await writeFile(join(root, "references.yaml"), "# changed externally\r\n");
-  await vi.waitFor((): void => expect(listener).toHaveBeenCalledWith({ kind: "changed", paths: ["references.yaml"] }));
+  await vi.waitFor((): void => expect(listener).toHaveBeenCalledWith({ kind: "changed", paths: ["references.yaml"] }, expect.any(Object)));
   expect(listener).toHaveBeenCalledTimes(1);
   const oldPath = "chapters/z-intro.md";
   await rename(join(root, oldPath), join(root, "moved.md"));
   vault.emit("rename", "paper/moved.md", "paper/" + oldPath);
-  await vi.waitFor((): void => expect(listener).toHaveBeenCalledWith({ kind: "missing", paths: [oldPath] }));
+  await vi.waitFor((): void => expect(listener).toHaveBeenCalledWith({ kind: "missing", paths: [oldPath] }, expect.any(Object)));
   await rename(join(root, "moved.md"), join(root, oldPath));
-  await vi.waitFor((): void => expect(listener).toHaveBeenCalledWith({ kind: "changed", paths: [oldPath] }));
+  await vi.waitFor((): void => expect(listener).toHaveBeenCalledWith({ kind: "changed", paths: [oldPath] }, expect.any(Object)));
   stop();
   expect(vault.size).toBe(0);
   const calls = listener.mock.calls.length;
@@ -378,13 +379,13 @@ test("watch reports invalid and missing manifests and observes their restoration
   const original = await readFile(path);
   await writeFile(path, JSON.stringify({ extra: 1 }));
   vault.emit("modify", "paper/paper.json");
-  await vi.waitFor((): void => expect(listener).toHaveBeenLastCalledWith({ kind: "conflict", paths: ["paper.json"] }));
+  await vi.waitFor((): void => expect(listener).toHaveBeenLastCalledWith({ kind: "conflict", paths: ["paper.json"] }, expect.any(Object)));
   await rm(path);
   vault.emit("delete", "paper/paper.json");
-  await vi.waitFor((): void => expect(listener).toHaveBeenLastCalledWith({ kind: "missing", paths: ["paper.json"] }));
+  await vi.waitFor((): void => expect(listener).toHaveBeenLastCalledWith({ kind: "missing", paths: ["paper.json"] }, expect.any(Object)));
   await writeFile(path, original);
   vault.emit("create", "paper/paper.json");
-  await vi.waitFor((): void => expect(listener).toHaveBeenLastCalledWith({ kind: "changed", paths: ["paper.json"] }));
+  await vi.waitFor((): void => expect(listener).toHaveBeenLastCalledWith({ kind: "changed", paths: ["paper.json", "chapters/z-intro.md", "chapters/a-proof.md", "references.yaml"] }, expect.any(Object)));
   expect(listener).toHaveBeenCalledTimes(4);
 });
 
@@ -419,4 +420,145 @@ test("protects a custom config directory without treating its files as nested pa
   ])).rejects.toThrow(/configuration/i);
   await expect(store.read("paper/settings")).rejects.toThrow(/configuration/i);
   expect(await readFile(join(path, configDir, "paper.json"), "utf8")).toBe("private config");
+});
+
+for (const language of ["typst", "cetz", "tikzkit"]) {
+  test(`validation includes ${language} in the shared diagram limits`, (): void => {
+    const project = projectFixture();
+    const draft = configure(project, { ...project.config, chapters: [], bibliography: undefined });
+    const fence = (code: string): string => `~~~${language}\n${code}\n~~~\n`;
+    const mixed = tikzFence.repeat(31) + fence("x");
+    expect(validateProject(editFixture(draft, "paper.md", mixed))).toEqual([]);
+    expect(validateProject(editFixture(draft, "paper.md", mixed + fence("x"))))
+      .toContainEqual(expect.objectContaining({ path: "paper.md", message: expect.stringMatching(/32 diagrams/) }));
+    expect(validateProject(editFixture(draft, "paper.md", fence("é".repeat(16385)))))
+      .toContainEqual(expect.objectContaining({ path: "paper.md", message: expect.stringMatching(/32 KiB/) }));
+    expect(validateProject(editFixture(draft, "paper.md", "````text\n" + fence("x").repeat(40) + "````"))).toEqual([]);
+  });
+}
+
+test("observers share reads and vault listeners, retain the snapshot until the last subscriber leaves", async (): Promise<void> => {
+  const { root, store, vault } = await vaultFixture();
+  // Let macOS deliver fixture-creation events before measuring a steady-state open.
+  await new Promise<void>((resolve: () => void): void => { setTimeout(resolve, 100); });
+  const reads = vi.spyOn(store, "read");
+  const states: ProjectSnapshot[][] = [[], [], []];
+  const stops = states.map((seen: ProjectSnapshot[]): (() => void) => store.watch("paper",
+    (_event: ProjectEvent, state: {snapshot?: ProjectSnapshot}): void => { if (state?.snapshot) seen.push(state.snapshot); }));
+  subscriptions.push(...stops);
+  await vi.waitFor((): void => expect(states.every((seen: ProjectSnapshot[]): boolean => seen.length > 0)).toBe(true));
+  expect(reads).toHaveBeenCalledTimes(1);
+  expect(vault.size).toBe(4);
+  expect(states[0][0]).toBe(states[1][0]);
+  const late: ProjectSnapshot[] = [];
+  const stopLate = store.watch("paper", (_event: ProjectEvent, state: {snapshot?: ProjectSnapshot}): void => { if (state?.snapshot) late.push(state.snapshot); });
+  subscriptions.push(stopLate);
+  await vi.waitFor((): void => expect(late).toHaveLength(1));
+  expect(late[0]).toBe(states[0][0]);
+  expect(reads).toHaveBeenCalledTimes(1);
+  stops[0]();
+  await writeFile(join(root, "references.yaml"), "# new references\n");
+  vault.emit("modify", "paper/references.yaml");
+  await vi.waitFor((): void => expect(late.at(-1)?.files.at(-1)?.text).toBe("# new references\n"));
+  expect(states[0]).toHaveLength(1);
+  expect(states[1].at(-1)).toBe(late.at(-1));
+  // Direct reads remain fresh even while a shared observation is retained.
+  expect((await store.read("paper")).revision).toBe(late.at(-1)?.revision);
+  for (const stop of [...stops, stopLate]) stop();
+  expect(vault.size).toBe(0);
+  const before = reads.mock.calls.length;
+  const seen = vi.fn();
+  subscriptions.push(store.watch("paper", seen));
+  await vi.waitFor((): void => expect(seen).toHaveBeenCalled());
+  expect(reads).toHaveBeenCalledTimes(before + 1);
+});
+
+test("a change during an observation read supersedes it and a closed observer receives nothing", async (): Promise<void> => {
+  const { root, store, vault } = await vaultFixture();
+  const read = store.read.bind(store);
+  let release!: () => void;
+  const gate = new Promise<void>((resolve: () => void): void => { release = resolve; });
+  let captured = false;
+  vi.spyOn(store, "read").mockImplementationOnce(async (root: string): Promise<ProjectSnapshot> => {
+    const disk = await read(root);
+    captured = true;
+    await gate;
+    return disk;
+  });
+  const first = vi.fn(), second = vi.fn();
+  const stop = store.watch("paper", first);
+  subscriptions.push(stop, store.watch("paper", second));
+  await vi.waitFor((): void => expect(captured).toBe(true));
+  stop();
+  await writeFile(join(root, "references.yaml"), "# during read\n");
+  vault.emit("modify", "paper/references.yaml");
+  release();
+  await vi.waitFor((): void => expect(second).toHaveBeenCalled());
+  expect(first).not.toHaveBeenCalled();
+  for (const [, state] of second.mock.calls) expect(state.snapshot.files.at(-1).text).toBe("# during read\n");
+});
+
+test("different papers share vault listeners and release them independently", async (): Promise<void> => {
+  const { path, store, vault } = await vaultFixture();
+  await writeProject(path, {...projectFixture(), root:"other"});
+  const one = vi.fn(), other = vi.fn();
+  const stopOne = store.watch("paper", one), stopOther = store.watch("other", other);
+  subscriptions.push(stopOne, stopOther);
+  await vi.waitFor((): void => { expect(one).toHaveBeenCalled(); expect(other).toHaveBeenCalled(); });
+  expect(vault.size).toBe(4);
+  stopOne();
+  expect(vault.size).toBe(4);
+  await writeFile(join(path, "other", "references.yaml"), "# other paper\n");
+  await vi.waitFor((): void => expect(other.mock.calls.at(-1)?.[1].snapshot.files.at(-1).text).toBe("# other paper\n"));
+  stopOther();
+  expect(vault.size).toBe(0);
+});
+
+test("ordinary code fences with diagram-like names are not diagrams", (): void => {
+  const draft = configure(projectFixture(), {...projectFixture().config, chapters:[],bibliography:undefined});
+  for (const language of ["tikz", "typst", "cetz", "tikzkit"]) {
+    const source = `~~~${language}{example}\ncode\n~~~\n`.repeat(33);
+    expect(validateProject(editFixture(draft, "paper.md", source))).toEqual([]);
+  }
+});
+
+test("unsubscribe during a retained baseline stops its remaining notifications", async (): Promise<void> => {
+  const { root, store } = await vaultFixture();
+  await rm(join(root, "references.yaml"));
+  const first = vi.fn();
+  subscriptions.push(store.watch("paper", first));
+  await vi.waitFor((): void => expect(first).toHaveBeenCalledTimes(2));
+  const seen: ProjectEvent[] = [];
+  const stop = store.watch("paper", (event: ProjectEvent): void => { seen.push(event); stop(); });
+  subscriptions.push(stop);
+  await vi.waitFor((): void => expect(seen).toHaveLength(1));
+});
+
+test("a read error during a plugin write waits for the final snapshot", async (): Promise<void> => {
+  const { path, vault } = await vaultFixture();
+  let release!: () => void;
+  const gate = new Promise<void>((resolve: () => void): void => { release = resolve; });
+  let indexed = false;
+  const store = new VaultProjectStore(path, vault);
+  const sync = AnchoredFiles.prototype.sync;
+  const paused = vi.spyOn(AnchoredFiles.prototype, "sync").mockImplementationOnce(async function(this: AnchoredFiles, path: string): Promise<void> {
+    indexed = true; await gate; await sync.call(this, path);
+  });
+  const disk = await store.read("paper"), file = disk.files[1];
+  let saving: Promise<ProjectSnapshot> | undefined;
+  vi.spyOn(store, "read").mockImplementationOnce(async (): Promise<ProjectSnapshot> => {
+    saving = store.apply("paper", disk.revision, [{path:file.path,beforeDigest:file.digest,afterText:"# Saved manuscript\n"}]);
+    throw new Error("Transient read while publishing");
+  });
+  const seen = vi.fn();
+  subscriptions.push(store.watch("paper", seen));
+  try {
+    await vi.waitFor((): void => expect(indexed).toBe(true));
+    expect(seen).not.toHaveBeenCalled();
+  } finally { release(); await saving; paused.mockRestore(); }
+  await vi.waitFor((): void => expect(seen).toHaveBeenCalled());
+  for (const [, state] of seen.mock.calls) {
+    expect(state.error).toBeUndefined();
+    expect(state.snapshot.files[1].text).toBe("# Saved manuscript\n");
+  }
 });

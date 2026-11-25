@@ -9,7 +9,7 @@ import type { TAbstractFile, Vault } from "obsidian";
 import { isMissing, isManuscriptPath, locatePath, pathKey } from "../project/paths";
 import {
   CONFIG_PATH, parsePaperConfig, projectMembers, projectRevision, sourceDigest, type FileChange,
-  type ProjectEvent, type ProjectStore, type MergeCommit,
+  type ProjectEvent, type ProjectStore, type MergeCommit, type ProjectListener, type ProjectState,
 } from "../project/store";
 import { ProjectReadError, type ChapterSpec, type ProjectSnapshot, type SourceFile } from "../project/types";
 
@@ -96,11 +96,32 @@ function changedPaths(previous: ProjectSnapshot, current: ProjectSnapshot): Proj
   return events;
 }
 
-// Shared with the independent language-service store so its watcher never publishes
-// intermediate states from a multi-file write by this plugin instance.
+// Also protects separate store instances from publishing intermediate plugin writes.
 const writes = new Map<string, Promise<unknown>>();
 
+interface ObservedProject {
+  listeners: Set<ProjectListener>;
+  state?: ProjectState;
+  schedule: () => void;
+  stop: () => void;
+}
+
+function baseline(state: ProjectState): ProjectEvent[] {
+  if (state.error) return [{kind: state.error.kind, paths: [state.error.issue.path]}];
+  const present = new Set(state.snapshot.files.map((file: SourceFile): string => file.path));
+  const events: ProjectEvent[] = [{kind: "changed", paths: [...present]}];
+  const missing = projectMembers(state.snapshot.config).filter((path: string): boolean => !present.has(path));
+  if (missing.length) events.push({kind: "missing", paths: missing});
+  return events;
+}
+
+function deliver(listener: ProjectListener, event: ProjectEvent, state: ProjectState): void {
+  try { listener(event, state); } catch (error: unknown) { console.error("Peerpedia project observer failed", error); }
+}
+
 export class VaultProjectStore implements ProjectStore {
+  private readonly observed = new Map<string, ObservedProject>();
+  private stopFiles?: () => void;
   private readonly basePath: string;
   private vaultIdentity?: BigIntStats;
 
@@ -400,84 +421,93 @@ export class VaultProjectStore implements ProjectStore {
     });
   }
 
-  watch(root: string, listener: (event: ProjectEvent) => void): () => void {
+  watch(root: string, listener: ProjectListener): () => void {
     this.checkPaths(root);
-    const key = pathKey(root);
-    let previous: ProjectSnapshot | undefined;
-    let previousError: string | undefined;
-    let stopped = false;
-    let working = false;
-    let queued = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let entry = this.observed.get(root);
+    if (!entry) {
+      this.startFiles();
+      entry = this.observe(root);
+      this.observed.set(root, entry);
+    }
+    const current = entry;
+    current.listeners.add(listener);
+    // A late subscriber receives the retained disk result without a new read.
+    const retained = current.state;
+    if (retained) queueMicrotask((): void => {
+      for (const event of baseline(retained)) {
+        if (!current.listeners.has(listener) || current.state !== retained) break;
+        deliver(listener, event, retained);
+      }
+    });
+    return (): void => {
+      current.listeners.delete(listener);
+      if (current.listeners.size || this.observed.get(root) !== current) return;
+      current.stop();
+      this.observed.delete(root);
+      if (!this.observed.size) { this.stopFiles?.(); this.stopFiles = undefined; }
+    };
+  }
 
-    const refresh = async (): Promise<void> => {
-      queued = false;
-      working = true;
-      try {
-        const writing = writes.get(pathKey(join(this.basePath, root)));
-        if (writing) await writing.catch((): void => {});
-        const current = await this.read(root);
-        if (writes.has(pathKey(join(this.basePath, root)))) { queued = true; return; }
-        if (stopped) return;
-        if (previous) {
-          const events = changedPaths(previous, current);
-          for (const event of events) listener(event);
-          if (previousError && events.length === 0) listener({ kind: "changed", paths: [CONFIG_PATH] });
-        } else {
-          // Publish a baseline as well as subsequent changes. Files can change
-          // while the asynchronous first read is in progress.
-          listener({ kind: "changed", paths: current.files.map((file: SourceFile): string => file.path) });
-          const present = new Set(current.files.map((file: SourceFile): string => file.path));
-          const missing = projectMembers(current.config).filter((path: string): boolean => !present.has(path));
-          if (missing.length) listener({ kind: "missing", paths: missing });
-        }
-        previous = current;
-        previousError = undefined;
-      } catch (error: unknown) {
-        if (stopped) return;
-        const detail = error instanceof ProjectReadError
-          ? error
-          : new ProjectReadError(CONFIG_PATH, error instanceof Error ? error.message : String(error));
-        const failure = JSON.stringify([detail.kind, detail.issue]);
-        if (failure !== previousError) listener({ kind: detail.kind, paths: [detail.issue.path] });
-        previousError = failure;
-      } finally {
-        working = false;
-        if (queued && !stopped) schedule();
+  private startFiles(): void {
+    if (this.stopFiles) return;
+    const schedule = (path: string | null, oldPath?: string): void => {
+      for (const [root, entry] of this.observed) {
+        const key = pathKey(root);
+        if (path === null || relatedPath(path, key) || (oldPath !== undefined && relatedPath(oldPath, key))) entry.schedule();
       }
     };
-    const schedule = (): void => {
-      queued = true;
-      if (working || stopped || timer !== undefined) return;
-      timer = setTimeout((): void => {
-        timer = undefined;
-        void refresh();
-      }, WATCH_SETTLE_MS);
-    };
-    const onFile = (file: TAbstractFile, oldPath?: string): void => {
-      if (relatedPath(file.path, key) || (oldPath !== undefined && relatedPath(oldPath, key))) schedule();
-    };
-
-    // The vault can omit JSON and YAML if Obsidian is configured to detect only
-    // supported extensions. Observe raw filesystem changes for those members.
-    const watcher: FSWatcher = watchFiles(this.basePath, { recursive: true, persistent: false },
-      (_event: string, filename: string | null): void => {
-        if (filename === null || relatedPath(filename, key)) schedule();
-      },
-    );
-    watcher.on("error", (): void => { schedule(); });
-    const refs = [
-      this.vault.on("create", onFile), this.vault.on("modify", onFile),
-      this.vault.on("delete", onFile), this.vault.on("rename", onFile),
-    ];
-    void refresh();
-
-    return (): void => {
-      if (stopped) return;
-      stopped = true;
-      clearTimeout(timer);
+    const onFile = (file: TAbstractFile, oldPath?: string): void => schedule(file.path, oldPath);
+    // JSON/YAML may be absent from Obsidian's index. One raw watcher covers all active papers.
+    const watcher: FSWatcher = watchFiles(this.basePath, {recursive: true, persistent: false},
+      (_event: string, filename: string | null): void => schedule(filename));
+    watcher.on("error", (): void => schedule(null));
+    const refs = [this.vault.on("create", onFile), this.vault.on("modify", onFile),
+      this.vault.on("delete", onFile), this.vault.on("rename", onFile)];
+    this.stopFiles = (): void => {
       watcher.close();
       for (const ref of refs) this.vault.offref(ref);
     };
+  }
+
+  private observe(root: string): ObservedProject {
+    let stopped = false, working = false, queued = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const entry: ObservedProject = {
+      listeners: new Set(),
+      schedule: (): void => {
+        queued = true;
+        if (working || stopped || timer !== undefined) return;
+        timer = setTimeout((): void => { timer = undefined; void refresh(); }, WATCH_SETTLE_MS);
+      },
+      stop: (): void => { stopped = true; clearTimeout(timer); entry.listeners.clear(); },
+    };
+    const refresh = async (): Promise<void> => {
+      queued = false;
+      working = true;
+      let next: ProjectState;
+      try {
+        const writing = writes.get(pathKey(join(this.basePath, root)));
+        if (writing) await writing.catch((): void => {});
+        next = {snapshot: await this.read(root)};
+      } catch (error: unknown) {
+        next = {error: error instanceof ProjectReadError ? error
+          : new ProjectReadError(CONFIG_PATH, error instanceof Error ? error.message : String(error))};
+      }
+      working = false;
+      if (writes.has(pathKey(join(this.basePath, root)))) queued = true;
+      if (stopped) return;
+      // A change during the read gets a settled read before anything is delivered.
+      if (queued) { entry.schedule(); return; }
+      const previous = entry.state;
+      entry.state = next;
+      const events = previous?.snapshot && next.snapshot ? changedPaths(previous.snapshot, next.snapshot)
+        : previous?.error && next.error && JSON.stringify([previous.error.kind, previous.error.issue]) === JSON.stringify([next.error.kind, next.error.issue])
+          ? [] : baseline(next);
+      for (const event of events) for (const listener of [...entry.listeners]) {
+        if (entry.listeners.has(listener)) deliver(listener, event, next);
+      }
+    };
+    void refresh();
+    return entry;
   }
 }

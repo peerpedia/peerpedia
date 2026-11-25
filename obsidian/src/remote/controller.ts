@@ -28,7 +28,7 @@ export async function checkRemote(binding: RemoteBinding, api: PeerpediaApi, pro
   return {current,activePr:activePr ?? null,checkedAt:new Date().toISOString()};
 }
 
-export async function checkProject(root: string, api: PeerpediaApi, store: CheckStore, displayedDigest?: string): Promise<RemoteCheck> {
+export async function checkProject(root: string, api: PeerpediaApi, store: CheckStore, displayedDigest?: string): Promise<RemoteCheck & {version: BindingVersion}> {
   const {binding,digest} = await store.readBindingVersion(root);
   if (!binding || (displayedDigest !== undefined && displayedDigest !== digest)) throw new UserFacingError("The paper binding changed. Reopen the paper.");
   if (binding.origin !== api.origin) throw new UserFacingError("The selected site does not match the paper binding.");
@@ -36,8 +36,11 @@ export async function checkProject(root: string, api: PeerpediaApi, store: Check
   let proposalId = binding.activePr?.id ?? binding.proposalSource?.id;
   if (!proposalId && saved.status !== "accepted") proposalId = (await proposalReceipt(api,saved)).proposal?.id;
   const observation = await checkRemote(binding,api,proposalId);
-  await store.saveBinding(root,{...binding,checkedAt:observation.checkedAt},digest);
-  return observation;
+  const updated = {...binding, checkedAt:observation.checkedAt};
+  await store.saveBinding(root,updated,digest);
+  const version = await store.readBindingVersion(root);
+  if (!equal(version.binding,updated)) throw new UserFacingError("The paper binding changed. Reopen the paper.");
+  return {...observation,version};
 }
 
 export interface Catalog { categories:readonly Category[]; licenses:readonly LicenseOption[] }

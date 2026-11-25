@@ -10,7 +10,7 @@ import { VaultProjectStore } from "./host/vault-store";
 import { PROJECT_PANEL, ProjectPanel } from "./ui/project-panel";
 import { PREVIEW_VIEW, PreviewView } from "./ui/preview-view";
 import { ScopeSettings } from "./ui/scope-settings";
-import { errorMessage } from "./ui/conflict-modal";
+import { errorMessage, revealRecovery } from "./ui/conflict-modal";
 import { WritingEditors } from "./host/editor-extension";
 import { BIBLIOGRAPHY_SOURCE_VIEW, BibliographySourceView, openSourceTarget, warnNavigationFailure } from "./host/source-navigation";
 import { BananaMarkSuggest } from "./host/suggest";
@@ -222,7 +222,7 @@ export default class PeerpediaPlugin extends Plugin {
     }));
     const editors = new WritingEditors((path: string): boolean =>
       resolveScope(path, this.writingScope.folders, this.writingScope.files));
-    const projects = new WritingProjects(this.app, adapter.getBasePath(), (): void => editors.invalidate(), language);
+    const projects = new WritingProjects(this.app, adapter.getBasePath(), (): void => editors.invalidate(), language, store);
     this.registerEvent(this.app.vault.on("modify", (file: TAbstractFile): void => {
       if (!/\.md$/i.test(file.path)) return;
       // Capture at the event boundary. Obsidian reads the new bytes asynchronously,
@@ -256,7 +256,7 @@ export default class PeerpediaPlugin extends Plugin {
         const message = document.createDocumentFragment();
         message.createSpan({text: `"${member}" changed outside Obsidian. Your draft was saved. `});
         message.createEl("button", {text: "Review versions"}).onclick = (): void => {
-          void openPanel(root).then((panel: ProjectPanel): Promise<void> => panel.revealRecovery(root, record))
+          void revealRecovery(this.app, store, root, record)
             .catch((error: unknown): void => { new Notice(errorMessage(error)); });
         };
         new Notice(message, 15000);

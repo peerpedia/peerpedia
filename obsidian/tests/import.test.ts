@@ -191,3 +191,14 @@ test("partial chapter recovery checks every present member and native draft befo
   expect(await reopened.loadBinding(root)).toMatchObject({workingBase:{hash:current.hash}});
   expect(calls).toHaveLength(1);
 });
+
+test("remote check refuses to pair its observation with a concurrently replaced binding", async (): Promise<void> => {
+  await importPaper(target, "race", api(), store);
+  const save = store.saveBinding.bind(store);
+  vi.spyOn(store, "saveBinding").mockImplementationOnce(async (root: string, binding: RemoteBinding, digest: string | null): Promise<void> => {
+    await save(root, binding, digest);
+    const latest = await store.readBindingVersion(root);
+    await save(root, {...binding, checkedAt:"2000-01-01T00:00:00.000Z"}, latest.digest);
+  });
+  await expect(checkProject("race", api(), store)).rejects.toThrow(/binding changed/i);
+});

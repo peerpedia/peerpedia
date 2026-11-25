@@ -1,7 +1,8 @@
 import { Modal, Notice, type App } from "obsidian";
 import { styleModal } from "./controls";
 import { userErrorMessage } from "../user-error";
-import type { RecoveryNotice } from "../project/recovery";
+import type { VaultProjectStore } from "../host/vault-store";
+import { RECOVERY_DIR, type RecoveryNotice } from "../project/recovery";
 import { ProjectReadError } from "../project/types";
 
 export async function openLocalFile(path: string, reveal: boolean): Promise<void> {
@@ -33,4 +34,28 @@ export class ConflictModal extends Modal {
     }
     this.contentEl.createEl("button", { text: "Back" }).onclick = (): void => this.close();
   }
+}
+
+export async function revealRecovery(app: App, store: VaultProjectStore, root: string, record: RecoveryNotice): Promise<void> {
+  const form = new Modal(app);
+  form.setTitle("Recovery files");
+  styleModal(form,true);
+  form.contentEl.createEl("p", { text: record.message });
+  try {
+    const files = await store.recoveryFiles(root, record.transactionId);
+    for (const file of files) {
+      form.contentEl.createEl("h4", { text: file.path });
+      for (const version of file.versions) {
+        const details = form.contentEl.createEl("details");
+        details.createEl("summary", { text: version.label });
+        details.createEl("pre", { text: version.text });
+      }
+    }
+  } catch { form.contentEl.createEl("p", { text: "Some content could not be read. Check the original files in the recovery folder." }); }
+  form.contentEl.createEl("button", {text:"Reveal in Finder", cls:"peerpedia-button"}).onclick = (): void => {
+    void store.localPath(root, RECOVERY_DIR + "/" + record.transactionId)
+      .then((path: string): Promise<void> => openLocalFile(path, true))
+      .catch((error: unknown): void => { new Notice(errorMessage(error)); });
+  };
+  form.open();
 }
