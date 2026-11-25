@@ -1,2 +1,2 @@
 # Preserve upstream compiler resources verbatim, including their original whitespace.
-packages/peerpedia-renderer/resources/** -text -whitespace linguist-vendored
+packages/bananamark-diagrams/resources/** -text -whitespace linguist-vendored

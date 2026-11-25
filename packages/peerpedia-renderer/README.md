@@ -44,6 +44,7 @@ address space.
 From the repository root:
 
 ```sh
+npm ci --ignore-scripts --prefix packages/bananamark-diagrams
 npm ci --ignore-scripts --prefix packages/peerpedia-renderer
 npm run prepare:browser --prefix packages/peerpedia-renderer
 npm run typecheck --prefix packages/peerpedia-renderer
@@ -98,23 +99,17 @@ bundled CeTZ canvas. `tikzkit` explicitly selects the JavaScript TikZ interprete
 These do not change `tikz`, its preamble, or its compatibility. Usage and examples
 are in `obsidian/docs/usage.md` and the website Obsidian Help page.
 
-`diagrams.mjs` composes the existing TeX compiler with separate lazy Typst and
-TikZKit workers. Both hosts share worker entry points, fence extraction, deadlines,
-SVG normalization and the bounded cache contract. Ordinary compile diagnostics
-retain a reusable worker; timeout/crash discards it. `runWithWorld` explicitly
-releases each Typst snapshot. Typst's SVG exporter omits interactive JS/CSS, and
-the shared normalizer permits only inert drawing elements and local references.
-The Obsidian reader installs only validated embedded TikZKit font-face rules
-before passing article HTML through the host sanitizer. Gradient and pattern
-references survive both sanitizers. Embedded images fail explicitly.
+`diagrams.mjs` composes `bananamark-tikz` and the independent
+`@peerpedia/bananamark-diagrams` plugin through their standard `postprocess` and
+`close` lifecycle. This adapter applies the document time budget; `core.mjs`
+retains the 32-diagram and 32 KiB source limits. The new package owns Typst/CeTZ
+and TikZKit workers, SVG normalization, bounded caches, offline resources, resource
+fingerprints, browser worker construction and resource license notices. See
+[its public API and standalone verification](../bananamark-diagrams/README.md).
 
-`diagram-recipe.mjs` hashes pinned dependencies, compiler code, SVG normalization
-and shipped resources independently of the 0.1.3 release label. The same digest
-is embedded into browser builds. Website reading-copy refreshes also fingerprint
-the shared renderer and resources. Browser assets contain identical package,
-font and WASM bytes; package resolution accepts only CeTZ 0.4.2 and oxifmt 1.0.0.
-Typst's virtual filesystem has no host-file access, and worker network access is
-disabled. Source/resource limits apply across all engines.
-
-New-engine workers are also recycled after 128 compilation attempts to bound
-long-session compiler memoization. Successful SVG caches survive this recycle.
+The browser build consumes that package's esbuild configuration and supplies the
+existing host cache transport, legacy TeX worker and BananaMark DOM adapters.
+Shared parser/cache/hash dependencies are resolved once in the browser bundle.
+Website reading-copy fingerprints include both packages and shipped resources.
+The Obsidian reader extracts validated embedded font-face rules before passing
+article HTML through the host sanitizer; it does not own a second compiler.

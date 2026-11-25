@@ -1,5 +1,8 @@
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 /** @type {Promise<string>|undefined} */
 let recipe;
 /** Fingerprint pinned engines, renderer source and shipped resources once per process.
@@ -16,8 +19,13 @@ async function fingerprint() {
     digest.update(name).update(await readFile(new URL(name, base)));
   }
   for (const name of [
-    "package-lock.json",
-    "diagrams.mjs",
+    "npm-shrinkwrap.json",
+    "package.json",
+    "runtime.mjs",
+    "worker-url.mjs",
+    "index.mjs",
+    "typst.mjs",
+    "tikzkit.mjs",
     "diagram-svg.mjs",
     "diagram-fonts.mjs",
     "diagram-worker.mjs",
@@ -45,5 +53,37 @@ async function fingerprint() {
     }
   }
   await collect("resources/");
+  // npm consumer overrides may change the effective graph despite our shrinkwrap.
+  // Include the actual resolved metadata, without installation-specific paths.
+  const seen = new Set();
+  const metadata = new Set();
+  /** @param {string} manifest @returns {Promise<void>} */
+  async function dependencies(manifest) {
+    if (seen.has(manifest)) return;
+    seen.add(manifest);
+    const raw = await readFile(manifest, "utf8");
+    metadata.add(raw);
+    const current = JSON.parse(raw);
+    const resolve = createRequire(manifest).resolve;
+    for (const name of Object.keys(current.dependencies ?? {}).sort()) {
+      let found = false;
+      for (const directory of resolve.paths(name + "/package.json") ?? []) {
+        const candidate = join(directory, name, "package.json");
+        try {
+          await readFile(candidate);
+        } catch (error) {
+          if (error.code === "ENOENT") continue;
+          throw error;
+        }
+        await dependencies(candidate);
+        found = true;
+        break;
+      }
+      if (!found) throw new Error("Missing diagram dependency: " + name);
+    }
+  }
+  await dependencies(fileURLToPath(new URL("package.json", base)));
+  for (const raw of [...metadata].sort()) digest.update(raw);
+
   return digest.digest("hex");
 }

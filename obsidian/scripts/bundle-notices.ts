@@ -1,3 +1,4 @@
+import { engineLicense, resourceNotices } from "../../packages/bananamark-diagrams/notices.mjs";
 import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
@@ -14,10 +15,10 @@ export async function bundleNotices(inputs: readonly string[], theme: string): P
     const licenses = (await readdir(root)).filter((name:string):boolean=>/^(?:licen[sc]e|copying|notice)(?:[._-]|$)/i.test(name));
     if (!licenses.length) {
       // boolbase 1.0.0 omits its upstream ISC license file from the npm tarball.
-      const fallback = metadata.name === "boolbase" && metadata.version === "1.0.0" ? "boolbase-1.0.0-LICENSE.txt"
-        : ["@myriaddreamin/typst.ts", "@myriaddreamin/typst-ts-renderer", "@myriaddreamin/typst-ts-web-compiler"].includes(metadata.name) && metadata.version === "0.7.0" ? "typst-ts-0.7.0-LICENSE.txt" : undefined;
-      if (!fallback) throw new Error("Missing bundled license: " + metadata.name);
-      sections.push(metadata.name + " " + metadata.version + "\n" + await readFile(join("licenses",fallback),"utf8"));
+      const provided = await engineLicense(metadata);
+      const fallback = metadata.name === "boolbase" && metadata.version === "1.0.0" ? "boolbase-1.0.0-LICENSE.txt" : undefined;
+      if (!provided && !fallback) throw new Error("Missing bundled license: " + metadata.name);
+      sections.push(metadata.name + " " + metadata.version + "\n" + (provided ?? await readFile(join("licenses",fallback!),"utf8")));
     }
     for (const name of licenses) sections.push(metadata.name + " " + metadata.version + "\n" + await readFile(join(root,name),"utf8"));
   }
@@ -26,13 +27,6 @@ export async function bundleNotices(inputs: readonly string[], theme: string): P
   for (const name of [assets.katex.license,assets.katex.stylesheetLicense,assets.tikz.license,assets.bananaMark.license]) {
     sections.push(name + "\n" + await readFile(join(theme,name),"utf8"));
   }
-  const resources = "../packages/peerpedia-renderer/resources/typst";
-  for (const path of ["cetz/LICENSE", "oxifmt/LICENSE", "oxifmt/LICENSE-APACHE", "oxifmt/LICENSE-MIT", "fonts/NOTICE"]) {
-    sections.push("Typst resources: " + path + "\n" + await readFile(join(resources,path),"utf8"));
-  }
-  const tikzkitFonts = "../packages/peerpedia-renderer/node_modules/@gezhi-io/tikzkit/web/fonts";
-  for (const path of (await readdir(tikzkitFonts)).sort()) if (path.endsWith(".txt")) {
-    sections.push("TikZKit fonts: " + path + "\n" + await readFile(join(tikzkitFonts,path),"utf8"));
-  }
+  sections.push(...await resourceNotices());
   return "\n/*! Third-party notices\n" + sections.join("\n\n").replaceAll("*/", "* /") + "\n*/\n";
 }

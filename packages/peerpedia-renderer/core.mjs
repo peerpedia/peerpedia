@@ -3,7 +3,7 @@ import { parseFragment, serialize } from "parse5";
 import { decodeHTMLAttribute } from "entities";
 import { LRUCache } from "lru-cache";
 import { dialectOptions, numbering } from "./dialect.js";
-import { diagramFences } from "./diagram-svg.mjs";
+import { diagramFences } from "@peerpedia/bananamark-diagrams/svg";
 import { inspectChapter } from "./chapter-title.js";
 
 const dialect = defineDialect(dialectOptions);

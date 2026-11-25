@@ -31,6 +31,7 @@ Disable the plugin before replacing its files. For rollback, restore the previou
 Use Node.js 22.13+ in the 22.x series or Node.js 24+ on Linux or macOS. From the repository root, `npm run build` installs locked dependencies and produces the three plugin files. To choose a new output directory instead:
 
 ```sh
+npm ci --prefix packages/bananamark-diagrams --ignore-scripts
 npm ci --prefix packages/peerpedia-renderer --ignore-scripts
 npm run prepare:browser --prefix packages/peerpedia-renderer
 npm ci --prefix packages/peerpedia-theme --ignore-scripts

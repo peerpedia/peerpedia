@@ -1,6 +1,4 @@
-declare const __TIKZ_WORKER__: string;
-declare const __TYPST_WORKER__: string;
-declare const __TIKZKIT_WORKER__: string;
+declare const __DIAGRAM_WORKERS__: Record<string, string>;
 type Listener = (value: unknown) => void;
 export const threadId = 1;
 export const parentPort = {
@@ -18,13 +16,7 @@ export class Worker {
   private readonly worker: globalThis.Worker;
   private readonly listeners = new Map<string, Set<Listener>>();
   constructor(url: URL) {
-    const source = url.pathname.endsWith("/typst-worker.mjs")
-      ? __TYPST_WORKER__
-      : url.pathname.endsWith("/tikzkit-worker.mjs")
-        ? __TIKZKIT_WORKER__
-        : url.pathname.endsWith("/worker.mjs")
-          ? __TIKZ_WORKER__
-          : undefined;
+    const source = __DIAGRAM_WORKERS__[url.pathname.split("/").pop() ?? ""];
     if (!source) throw new Error("Unexpected worker source");
     const blob = URL.createObjectURL(
       new Blob([source], { type: "text/javascript" }),

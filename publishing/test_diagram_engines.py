@@ -21,15 +21,15 @@ class DiagramEngineTests(SimpleTestCase):
     def test_reading_copy_fingerprint_tracks_shared_code_locks_and_resources(self: "DiagramEngineTests") -> None:
         with TemporaryDirectory() as directory:
             root = Path(directory)
-            for name in ("editor/package-lock.json", "editor/dialect.js", "editor/chapter-title.js", "editor/render-document.mjs", "publishing/artifacts.py", "packages/peerpedia-renderer/core.mjs", "packages/peerpedia-renderer/package-lock.json", "packages/peerpedia-renderer/resources/fonts/text.otf"):
+            for name in ("editor/package-lock.json", "editor/dialect.js", "editor/chapter-title.js", "editor/render-document.mjs", "publishing/artifacts.py", "packages/peerpedia-renderer/core.mjs", "packages/peerpedia-renderer/package-lock.json", "packages/bananamark-diagrams/runtime.mjs", "packages/bananamark-diagrams/npm-shrinkwrap.json", "packages/bananamark-diagrams/resources/fonts/text.otf"):
                 path = root / name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_text("before")
             with override_settings(BASE_DIR=root):
-                for name in ("core.mjs", "package-lock.json", "resources/fonts/text.otf"):
+                for name in ("peerpedia-renderer/core.mjs", "peerpedia-renderer/package-lock.json", "bananamark-diagrams/runtime.mjs", "bananamark-diagrams/npm-shrinkwrap.json", "bananamark-diagrams/resources/fonts/text.otf"):
                     _renderer_version.cache_clear()
                     before = _renderer_version("/static/")
-                    (root / "packages/peerpedia-renderer" / name).write_text("after")
+                    (root / "packages" / name).write_text("after")
                     _renderer_version.cache_clear()
                     self.assertNotEqual(before, _renderer_version("/static/"))
             _renderer_version.cache_clear()

@@ -1,8 +1,11 @@
+import { browserDiagrams } from "../../packages/bananamark-diagrams/build-browser.mjs";
 import { build } from "esbuild";
 import { expect, test } from "vitest";
 
 test("the shared browser renderer ships one HTML parser implementation", async (): Promise<void> => {
+  const { alias } = await browserDiagrams({ engines: [] });
   const output = await build({
+    alias,
     entryPoints: ["../packages/peerpedia-renderer/core.mjs"],
     bundle: true, write: false, platform: "browser", format: "esm", metafile: true,
   });

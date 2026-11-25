@@ -1,4 +1,4 @@
-import { diagramFontCss } from "../../../packages/peerpedia-renderer/diagram-fonts.mjs";
+import { diagramFontCss } from "../../../packages/bananamark-diagrams/diagram-fonts.mjs";
 import { sanitizeHTMLToDom } from "obsidian";
 import { UserFacingError } from "../user-error";
 import type { RenderPage, SourceTarget } from "../../renderer/protocol";

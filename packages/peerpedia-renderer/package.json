@@ -18,7 +18,6 @@
     "browser",
     "build-browser.ts",
     "patches",
-    "resources",
     "package-lock.json",
     "*.d.mts"
   ],
@@ -28,10 +27,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@gezhi-io/tikzkit": "0.1.7",
-    "@myriaddreamin/typst-ts-renderer": "0.7.0",
-    "@myriaddreamin/typst-ts-web-compiler": "0.7.0",
-    "@myriaddreamin/typst.ts": "0.7.0",
     "@noble/hashes": "2.4.0",
     "bananamark": "0.1.0",
     "bananamark-tikz": "0.1.0",
@@ -39,7 +34,8 @@
     "entities": "8.1.0",
     "linkedom": "0.18.15",
     "lru-cache": "10.4.3",
-    "parse5": "8.1.1"
+    "parse5": "8.1.1",
+    "@peerpedia/bananamark-diagrams": "file:../bananamark-diagrams"
   },
   "overrides": {
     "markdown-it": "15.0.3",

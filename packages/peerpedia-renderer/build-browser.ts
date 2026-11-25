@@ -4,8 +4,7 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { resolve, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { diagramRecipe } from "./diagram-recipe.mjs";
-import { loadDiagramAssets } from "./diagram-assets.mjs";
+import { browserDiagrams } from "@peerpedia/bananamark-diagrams/build";
 import { gzipSync, gunzipSync } from "node:zlib";
 
 const base = dirname(fileURLToPath(import.meta.url));
@@ -114,12 +113,15 @@ export async function buildBrowserRenderer(
       join(upstream, "node-tikzjax/package.json"),
     ),
   };
+  const diagrams = await browserDiagrams();
+  for (const [path, digest] of Object.entries(diagrams.inputs))
+    inputs[path.startsWith(root + "/") ? path.slice(root.length + 1) : path] =
+      digest;
   const aliases: Record<string, string> = {
-    "node:crypto": join(base, "browser/crypto.ts"),
-    crypto: join(base, "browser/crypto.ts"),
+    ...diagrams.alias,
+    crypto: diagrams.alias["node:crypto"],
     jsdom: join(base, "browser/dom.ts"),
     svgo: join(base, "browser/empty.ts"),
-    "node:worker_threads": join(base, "browser/threads.ts"),
     buffer: join(base, "node_modules/buffer/index.js"),
   };
   for (const key of [
@@ -133,37 +135,7 @@ export async function buildBrowserRenderer(
     aliases[key] = join(base, "browser/files.ts");
   for (const key of ["zlib", "tar-fs", "memfs"])
     aliases[key] = join(base, "browser/empty.ts");
-  const diagramDigest = await diagramRecipe();
-  const typstAssets = await loadDiagramAssets();
-  const entries = Object.entries(typstAssets);
-  const index = Buffer.from(
-    JSON.stringify(
-      entries.map(([name, bytes]: [string, Uint8Array]): [string, number] => [
-        name,
-        bytes.byteLength,
-      ]),
-    ),
-  );
-  const header = Buffer.alloc(4);
-  header.writeUInt32LE(index.byteLength);
-  const archive = portableGzip(
-    Buffer.concat([
-      header,
-      index,
-      ...entries.map(([, bytes]: [string, Uint8Array]): Uint8Array => bytes),
-    ]),
-  ).toString("base64");
-  // Resources contribute to reproducible build provenance even when embedded by a define.
-  for (const [name, bytes] of entries)
-    inputs["diagram-resource:" + name] = createHash("sha256")
-      .update(bytes)
-      .digest("hex");
-  async function bundle(
-    entry: string,
-    tikz: string,
-    typst: string = "",
-    tikzkit: string = "",
-  ): Promise<string> {
+  async function bundle(entry: string, tikz: string): Promise<string> {
     const output = await build({
       entryPoints: [entry],
       bundle: true,
@@ -174,21 +146,10 @@ export async function buildBrowserRenderer(
       minify: true,
       alias: aliases,
       plugins: [
+        ...diagrams.plugins,
         {
           name: "tikz-worker-entry",
           setup(plugin: PluginBuild): void {
-            plugin.onResolve(
-              { filter: /diagram-recipe\.mjs$/ },
-              (): OnResolveResult => ({
-                path: join(base, "browser/diagram-recipe.ts"),
-              }),
-            );
-            plugin.onResolve(
-              { filter: /diagram-assets\.mjs$/ },
-              (): OnResolveResult => ({
-                path: join(base, "browser/diagram-assets.ts"),
-              }),
-            );
             plugin.onResolve(
               { filter: /^bananamark$/ },
               (): OnResolveResult => ({ path: require.resolve("bananamark") }),
@@ -206,14 +167,14 @@ export async function buildBrowserRenderer(
       inject: [join(base, "browser/globals.ts")],
       metafile: true,
       define: {
+        ...diagrams.define,
         __dirname: '"/"',
         "import.meta.url": '"file:///bananamark-tikz/index.mjs"',
         "process.env": "{}",
-        __TIKZ_WORKER__: JSON.stringify(tikz),
-        __TYPST_WORKER__: JSON.stringify(typst),
-        __TIKZKIT_WORKER__: JSON.stringify(tikzkit),
-        __DIAGRAM_ASSETS__: JSON.stringify(archive),
-        __DIAGRAM_RECIPE__: JSON.stringify(diagramDigest),
+        __DIAGRAM_WORKERS__: JSON.stringify({
+          ...diagrams.workers,
+          "worker.mjs": tikz,
+        }),
         __TEX_ASSETS__: JSON.stringify(texAssets),
         __RECIPE_FILES__: JSON.stringify(recipe),
       },
@@ -224,8 +185,6 @@ export async function buildBrowserRenderer(
     return output.outputFiles[0].text;
   }
   const tikz = await bundle(join(base, "browser/tikz-worker.ts"), "");
-  const typst = await bundle(join(base, "typst-worker.mjs"), "");
-  const tikzkit = await bundle(join(base, "tikzkit-worker.mjs"), "");
-  const renderer = await bundle(entry, tikz, typst, tikzkit);
+  const renderer = await bundle(entry, tikz);
   return { source: renderer, inputs };
 }
