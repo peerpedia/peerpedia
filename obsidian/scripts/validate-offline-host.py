@@ -253,7 +253,10 @@ def verify(page: Page, context: BrowserContext, vault: Path, package: Path, evid
         trust.click()
         trust.wait_for(state="hidden")
     baseline_workers = {worker.url for worker in page.workers}
-    page.evaluate("app.plugins.enablePluginAndSave('peerpedia')")
+    page.evaluate("""/** @returns {Promise<void>} */ async () => {
+        await app.plugins.loadManifests();
+        await app.plugins.enablePluginAndSave('peerpedia');
+    }""")
     page.wait_for_function("!!app.plugins.getPlugin('peerpedia')")
     assert page.evaluate("app.plugins.getPlugin('peerpedia').loadData()") is None
     print("PASS first enable from exactly three files in a fresh vault", flush=True)
@@ -337,6 +340,7 @@ def verify(page: Page, context: BrowserContext, vault: Path, package: Path, evid
     assert page.evaluate("window.packageRendererStarts") == 0
     print("PASS no HTTP(S) requests from enable, source edit, or preview", flush=True)
 
+    verify_extra_diagrams(page, evidence)
     verify_bibliography(page, context, vault, evidence)
     assert not requests, requests
 
@@ -398,6 +402,67 @@ def verify(page: Page, context: BrowserContext, vault: Path, package: Path, evid
         )
     )
     print("PASS official secret storage and host file API comparison", flush=True)
+
+
+def verify_extra_diagrams(page: Page, evidence: Path) -> None:
+    """Exercise the production preview in the same disconnected disposable vault."""
+    original = page.evaluate("sourceLeaf.view.editor.getValue()")
+    diagrams = r"""
+
+## Offline diagram engines
+
+```typst
+#set text(size: 12pt)
+Hello $integral_0^1 x^2 dif x = 1/3$
+#rect(width:2cm, height:1cm, fill:gradient.linear(red,blue))
+#rect(width:2cm, height:1cm, fill:tiling(size:(6pt,6pt))[#rect(width:2pt,height:2pt,fill:black,stroke:none)])
+```
+
+```cetz
+circle((0,0), radius:1)
+line((0,0),(1,0),mark:(end: ">"))
+content((0.5,0.2), $r$)
+```
+
+```tikzkit
+\begin{tikzpicture}
+\draw (0,0) circle (1);
+\node at (0,0) {Hello $r$};
+\node at (0,2) {\rmfamily αβγ};
+\node at (0,3) {\sffamily αβγ};
+\node at (0,4) {\ttfamily αβγ};
+\end{tikzpicture}
+```
+"""
+    page.evaluate("""/** @param {string} text @returns {void} */ text => sourceLeaf.view.editor.setValue(text)""", original + diagrams)
+    preview = page.locator(".peerpedia-preview")
+    frame = next(frame for frame in page.frames if frame.url == "about:srcdoc")
+    frame.get_by_role("heading", name="Offline diagram engines").wait_for(timeout=45000)
+    preview.get_by_role("status").get_by_text("Preview updated", exact=True).wait_for()
+    assert frame.locator("svg").count() == 4
+    assert frame.locator("script,foreignObject").count() == 0
+    frame.evaluate("document.fonts.ready")
+    assert frame.evaluate("document.fonts.check('16px TikZKitCMR10')")
+    (evidence / "diagram-fonts.json").write_text(json.dumps(frame.evaluate("Array.from(document.fonts).map(/** @param {FontFace} font @returns {{family:string,status:string}} */ font => ({family:font.family,status:font.status}))"),indent=2))
+    # A font family check alone succeeds for missing fonts; require a loaded face.
+    assert frame.evaluate("Array.from(document.fonts).some(/** @param {FontFace} font @returns {boolean} */ font => font.family === 'TikZKitCMR10' && font.status === 'loaded')")
+    for family in ("TikZKitCMUSerif", "TikZKitCMUSans", "TikZKitCMUMono"):
+        assert frame.evaluate("/** @param {string} family @returns {boolean} */ family => Array.from(document.fonts).some(/** @param {FontFace} font @returns {boolean} */ font => font.family === family && font.status === 'loaded')", family)
+    assert frame.locator('svg.typst-doc').count() == 2
+    assert frame.locator('g.typst-text path.outline_glyph').count() > 10
+    assert frame.locator('.typst-page g.typst-text path.outline_glyph').first.evaluate("/** @param {SVGGraphicsElement} element @returns {boolean} */ element => element.getBoundingClientRect().width > 0 && getComputedStyle(element).fill !== 'none'")
+    assert frame.locator('linearGradient[href]').count() > 0
+    assert frame.locator('pattern').count() > 0
+    assert frame.locator('svg.typst-doc').first.get_attribute('width').endswith('pt')
+    frame.get_by_role("heading", name="Offline diagram engines").scroll_into_view_if_needed()
+    page.screenshot(path=str(evidence / "offline-diagram-engines.png"))
+    frame.locator("svg.typst-doc").nth(0).screenshot(path=str(evidence / "typst-diagram.png"))
+    frame.locator("svg.typst-doc").nth(1).screenshot(path=str(evidence / "cetz-diagram.png"))
+    frame.locator("svg.tikz-render-svg").screenshot(path=str(evidence / "tikzkit-diagram.png"))
+    (evidence / "offline-diagram-engines.html").write_text(frame.content())
+    page.evaluate("""/** @param {string} text @returns {void} */ text => sourceLeaf.view.editor.setValue(text)""", original)
+    frame.get_by_role("heading", name="Offline diagram engines").wait_for(state="detached", timeout=45000)
+    print("PASS offline Typst, CeTZ, TikZKit, embedded fonts and original TikZ in production preview", flush=True)
 
 
 def main(app: Path, package: Path, fixture: Path, evidence: Path) -> None:

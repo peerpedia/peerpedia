@@ -6,15 +6,15 @@ const MATH = "http://www.w3.org/1998/Math/MathML";
 const words = (value: string): Set<string> => new Set(value.split(/\s+/));
 const elements = new Map([
   [HTML, words("a abbr article aside b bdi bdo blockquote br caption cite code dd del details div dl dt em figcaption figure h1 h2 h3 h4 h5 h6 hr i ins kbd li mark ol p pre q s samp section small span strong sub summary sup table tbody td th thead tr u ul var wbr")],
-  [SVG, words("svg g defs symbol path text tspan use circle ellipse rect line polyline polygon clipPath mask marker linearGradient radialGradient stop title desc")],
+  [SVG, words("svg g defs symbol pattern filter feGaussianBlur feOffset feColorMatrix feBlend feComposite feFlood feMerge feMergeNode path text tspan use circle ellipse rect line polyline polygon clipPath mask marker linearGradient radialGradient stop title desc")],
   [MATH, words("math semantics annotation mi mn mo ms mtext mrow mfrac msqrt mroot mstyle mspace mpadded mphantom mfenced menclose msub msup msubsup munder mover munderover mmultiscripts mprescripts none mtable mtr mtd")],
 ]);
 const ordinary = words("id class title lang dir aria-label aria-hidden role colspan rowspan scope start value open display encoding mathvariant mathsize stretchy fence separator symmetric accent accentunder form lspace rspace columnalign rowalign columnspacing rowspacing columnlines rowlines scriptlevel displaystyle");
-const geometry = words("d x y dx dy x1 y1 x2 y2 cx cy r rx ry width height viewBox preserveAspectRatio points transform pathLength font-size font-family text-anchor alignment-baseline dominant-baseline stroke-width stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset stroke-opacity fill-rule fill-opacity opacity clip-rule offset gradientUnits gradientTransform markerUnits markerWidth markerHeight refX refY orient");
-const paint = words("fill stroke clip-path mask marker-start marker-mid marker-end stop-color");
+const geometry = words("d x y dx dy x1 y1 x2 y2 cx cy r rx ry width height viewBox preserveAspectRatio points transform pathLength font-size font-family font-style font-weight text-anchor alignment-baseline dominant-baseline stroke-width stroke-linecap stroke-linejoin stroke-miterlimit stroke-dasharray stroke-dashoffset stroke-opacity fill-rule fill-opacity opacity clip-rule offset gradientUnits gradientTransform markerUnits markerWidth markerHeight refX refY orient stop-opacity fx fy fr spreadMethod patternUnits patternContentUnits patternTransform filterUnits primitiveUnits filterRes stdDeviation in in2 result mode type values operator k1 k2 k3 k4 flood-color flood-opacity color-interpolation-filters");
+const paint = words("fill stroke clip-path mask marker-start marker-mid marker-end stop-color filter");
 const inline = words("height width min-width max-width top bottom left right margin-left margin-right margin-top margin-bottom padding-left padding-right vertical-align font-size font-family font-style font-weight color background-color border-color border-top-width border-bottom-width border-right-width border-left-width border-bottom-style position display text-align line-height transform transform-origin white-space");
 const fragment = /^#[\w:.-]+$/u;
-const localPaint = /^(?:none|currentColor|transparent|[a-z]+|#[a-f\d]{3,8}|url\(#[\w:.-]+\)|rgba?\([\d.,%\s]+\))$/i;
+const localPaint = /^(?:none|inherit|currentColor|transparent|[a-z]+|#[a-f\d]{3,8}|url\(#[\w:.-]+\)|rgba?\([\d.,%\s]+\))$/i;
 
 export function articleLink(value: string): string | null {
   if (value.startsWith("#") || /^\?chapter=[\w%-]+(?:#[^\s]*)?$/.test(value)) return value;
@@ -35,7 +35,7 @@ function copyNode(node: Node, parent: Node, doc: Document): void {
   for (const { name, value } of Array.from(source.attributes)) {
     if (ordinary.has(name) || (ns === SVG && geometry.has(name))) target.setAttribute(name, value);
     else if (ns === SVG && paint.has(name) && localPaint.test(value)) target.setAttribute(name, value);
-    else if (ns === SVG && tag === "use" && ["href", "xlink:href"].includes(name) && fragment.test(value)) {
+    else if (ns === SVG && ["use", "linearGradient", "radialGradient", "pattern"].includes(tag) && ["href", "xlink:href"].includes(name) && fragment.test(value)) {
       target.setAttribute("href", value);
     } else if (ns === HTML && tag === "a" && name === "href") {
       const link = articleLink(value);

@@ -3,6 +3,7 @@ import { parseFragment, serialize } from "parse5";
 import { decodeHTMLAttribute } from "entities";
 import { LRUCache } from "lru-cache";
 import { dialectOptions, numbering } from "./dialect.js";
+import { diagramFences } from "./diagram-svg.mjs";
 import { inspectChapter } from "./chapter-title.js";
 
 const dialect = defineDialect(dialectOptions);
@@ -114,7 +115,13 @@ export function createDocumentRenderer(platform) {
     }
     const result = renderer.renderDocument(resolved, info);
     let diagramCount = 0;
-    if (diagrams && result.html.includes("bm-tikz-source")) {
+    if (diagrams) {
+      for (const fence of diagramFences(result.html).fences) {
+        if (previousDiagrams + ++diagramCount > 32)
+          throw new Error("Keep each paper below 32 diagrams.");
+        if (byteLength(fence.source) > 32768)
+          throw new Error("Keep each diagram below 32 KB.");
+      }
       // Inspect only the renderer's diagram placeholders. The library replaces them
       // with SVG; ordinary chapters pass through as a single immutable string.
       for (const match of result.html.matchAll(
@@ -128,7 +135,7 @@ export function createDocumentRenderer(platform) {
         )
           throw new Error("Keep each diagram below 32 KB.");
       }
-      result.html = await diagrams.render(result.html, info);
+      if (diagramCount) result.html = await diagrams.render(result.html, info);
     }
     const headings = [];
     for (const [n, heading] of result.headings.entries()) {

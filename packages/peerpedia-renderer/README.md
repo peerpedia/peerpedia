@@ -90,3 +90,31 @@ and Adapter probes passed ordinary writes but did not preserve the existing
 old-descriptor and directory-identity guarantees, so replacing that helper is
 not justified by those probes. Official acceptance of this native boundary
 remains unresolved. This package is not published independently to npm.
+
+## Additional offline engines
+
+`typst` compiles a standalone snippet; `cetz` wraps drawing statements in the
+bundled CeTZ canvas. `tikzkit` explicitly selects the JavaScript TikZ interpreter.
+These do not change `tikz`, its preamble, or its compatibility. Usage and examples
+are in `obsidian/docs/usage.md` and the website Obsidian Help page.
+
+`diagrams.mjs` composes the existing TeX compiler with separate lazy Typst and
+TikZKit workers. Both hosts share worker entry points, fence extraction, deadlines,
+SVG normalization and the bounded cache contract. Ordinary compile diagnostics
+retain a reusable worker; timeout/crash discards it. `runWithWorld` explicitly
+releases each Typst snapshot. Typst's SVG exporter omits interactive JS/CSS, and
+the shared normalizer permits only inert drawing elements and local references.
+The Obsidian reader installs only validated embedded TikZKit font-face rules
+before passing article HTML through the host sanitizer. Gradient and pattern
+references survive both sanitizers. Embedded images fail explicitly.
+
+`diagram-recipe.mjs` hashes pinned dependencies, compiler code, SVG normalization
+and shipped resources independently of the 0.1.3 release label. The same digest
+is embedded into browser builds. Website reading-copy refreshes also fingerprint
+the shared renderer and resources. Browser assets contain identical package,
+font and WASM bytes; package resolution accepts only CeTZ 0.4.2 and oxifmt 1.0.0.
+Typst's virtual filesystem has no host-file access, and worker network access is
+disabled. Source/resource limits apply across all engines.
+
+New-engine workers are also recycled after 128 compilation attempts to bound
+long-session compiler memoization. Successful SVG caches survive this recycle.

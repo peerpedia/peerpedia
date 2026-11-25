@@ -201,3 +201,16 @@ test("cached diagnostics follow changed definitions, bibliography, errors and CR
   }
   expect(analyzeWriting(project, cache).analysis.diagnostics).toEqual([]);
 });
+
+test("completes explicit offline engines without suggesting TeX inside Typst", async (): Promise<void> => {
+  for (const name of ["typst", "cetz", "tikzkit"]) {
+    expect(await completions("```" + name.slice(0,2) + "▮")).toEqual(expect.arrayContaining([
+      expect.objectContaining({label:"```" + name}),
+    ]));
+  }
+  expect(await completions("```typst\n\\fr▮\n```")).toEqual([]);
+  expect(await completions("```cetz\n\\fr▮\n```")).toEqual([]);
+  expect(await completions("```tikzkit\n\\fr▮\n```")).toEqual(expect.arrayContaining([
+    expect.objectContaining({label:"\\frac"}),
+  ]));
+});

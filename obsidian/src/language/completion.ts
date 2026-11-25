@@ -90,7 +90,7 @@ function blocks(before: string, after: string, context: CompletionContext, node:
   // A bare fence can be a closing fence. In the independent grammar, an
   // actual closing fence belongs to the opening node above, not to this line.
   if (!prefix && !context.explicit) return [];
-  const kinds = ["math", ...(dialect.tikz ? ["tikz"] : []), ...Object.keys(dialect.dataBlocks),
+  const kinds = ["math", ...(dialect.tikz ? ["tikz", "tikzkit", "typst", "cetz"] : []), ...Object.keys(dialect.dataBlocks),
     ...(dialect.bibliography ? ["bibliography"] : [])];
   const hasClosing = node?.lastChild?.name === "CodeMark" && node.lastChild.from > from;
   return kinds.filter((name: string): boolean => name.startsWith(prefix) && name !== prefix)
@@ -191,9 +191,10 @@ export function suggestionsFor(context: CompletionContext, analysis: ProjectAnal
   const literal = literalAt(syntaxTree(state), offset);
 
   if (trigger === "block") return blocks(before, after, context, literal);
-  if (literal && (literal.name !== "FencedCode" || !/^(?:math|tikz|latex|tex)$/.test(fenceLanguage(source, literal) ?? ""))) return [];
-  if (trigger === "formula" && inFormula(state, offset)) return formulas(before, after, context, state);
-  if (literal || inFormula(state, offset)) return [];
+  if (literal && (literal.name !== "FencedCode" || !/^(?:math|tikz|tikzkit|latex|tex)$/.test(fenceLanguage(source, literal) ?? ""))) return [];
+  const formula = inFormula(state, offset) || (literal?.name === "FencedCode" && fenceLanguage(source, literal) === "tikzkit");
+  if (trigger === "formula" && formula) return formulas(before, after, context, state);
+  if (literal || formula) return [];
   if (trigger === "environment") return environments(before, after, context);
   return references(before, after, context, analysis);
 }

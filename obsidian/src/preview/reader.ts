@@ -1,3 +1,4 @@
+import { diagramFontCss } from "../../../packages/peerpedia-renderer/diagram-fonts.mjs";
 import { sanitizeHTMLToDom } from "obsidian";
 import { UserFacingError } from "../user-error";
 import type { RenderPage, SourceTarget } from "../../renderer/protocol";
@@ -41,9 +42,10 @@ function installTheme(doc: Document, theme: PreviewTheme, css: string): void {
   doc.adoptedStyleSheets = [sheet, fonts];
 }
 
-/** Only the host can write into the frame. Every installed stylesheet is from the local theme. */
+/** Only the host can write into the frame. Styles come from the local theme or strictly validated embedded diagram fonts. */
 export class PreviewReader {
   private article?: HTMLElement;
+  private diagramFonts?: CSSStyleSheet;
   private page?: RenderPage;
   private anchor: string | null = null;
   private anchoredScroll = 0;
@@ -56,7 +58,11 @@ export class PreviewReader {
       const article = doc?.querySelector("article");
       if (!doc || !article) return;
       this.article = article;
-      try { installTheme(doc, theme, css); }
+      try {
+        installTheme(doc, theme, css);
+        this.diagramFonts = new doc.defaultView!.CSSStyleSheet();
+        doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, this.diagramFonts];
+      }
       catch { unavailable(); return; }
       article.addEventListener("click", (event: MouseEvent): void => {
         const anchor = (event.target as Element | null)?.closest?.("a[data-preview-link]");
@@ -73,6 +79,7 @@ export class PreviewReader {
     this.page = undefined;
     this.anchor = null;
     this.article?.replaceChildren();
+    this.diagramFonts?.replaceSync("");
   }
 
   show(page: RenderPage): void {
@@ -110,6 +117,7 @@ export class PreviewReader {
 
   private paint(): void {
     if (!this.page || !this.article) return;
+    this.diagramFonts?.replaceSync(diagramFontCss(this.page.html));
     this.article.replaceChildren(articleFragment(this.article.ownerDocument, sanitizeHTMLToDom(this.page.html)));
     this.scroll(this.anchor, this.anchorExact);
   }

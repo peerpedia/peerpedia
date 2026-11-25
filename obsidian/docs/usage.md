@@ -31,7 +31,7 @@ The paper folder uses the Peerpedia CLI content format. Keep `paper.json`, the M
 
 In **Settings → Peerpedia**, enable writing assistance for the paper folder or selected Markdown files. File rules take priority over folder rules. Use Obsidian's **Source mode** for BananaMark completions, diagnostics and reference navigation. Run **Go to BananaMark reference definition** on a reference to jump to its source.
 
-From a manuscript chapter, press **⌘P** and run **Peerpedia: Open paper preview**. Obsidian’s own reading mode does not render the complete BananaMark format. **Open preview** is in the Peerpedia **Manuscript** panel, opened with **Peerpedia: Manage paper**; it is not in the built-in **Outline** panel. The shared website renderer lays out the whole paper, including cross-chapter references, KaTeX, bibliography and TikZ. Scrolling in the preview keeps your source position. Use **Go to source** to return to the corresponding passage. On a render error the previous successful preview stays visible while you correct the manuscript. Preview supports up to 64 chapters, 1 MiB of combined manuscript and bibliography, and 32 TikZ diagrams of up to 32 KiB each. A render times out after 40 seconds.
+From a manuscript chapter, press **⌘P** and run **Peerpedia: Open paper preview**. Obsidian’s own reading mode does not render the complete BananaMark format. **Open preview** is in the Peerpedia **Manuscript** panel, opened with **Peerpedia: Manage paper**; it is not in the built-in **Outline** panel. The shared website renderer lays out the whole paper, including cross-chapter references, KaTeX, bibliography and TikZ. Scrolling in the preview keeps your source position. Use **Go to source** to return to the corresponding passage. On a render error the previous successful preview stays visible while you correct the manuscript. Preview supports up to 64 chapters, 1 MiB of combined manuscript and bibliography, and 32 diagrams of up to 32 KiB each. A render times out after 40 seconds.
 
 ## Import a public paper or check a revision
 
@@ -51,3 +51,52 @@ Continue editing the same local files after import or publication. **Manage pape
 If a connection drops after confirmation, open **Resume submission**. **Retry saved submission** reuses the exact earlier submission, including its original content, even if you have edited the file since. A verified receipt can be finished offline with **Finish from saved receipt**. After a rate limit, wait and retry manually. For an expired token, reconnect the original site and username. Check the remote version and compare after a stale-version message.
 
 The plugin stores its local binding and recovery data in each paper’s `.peerpedia-obsidian/`. Back it up with the manuscript. The CLI uses separate state. Coordinate submissions if you work on the same paper with both clients. Website decisions, discussion and reviews remain on the website.
+
+### Offline diagram engines
+
+The Peerpedia preview and website use the same diagram renderers. Choose the
+engine with the code fence language; nothing is downloaded while rendering.
+Existing `tikz` blocks continue to use the TeX engine.
+
+````markdown
+```typst
+#set text(size: 12pt)
+$ integral_0^1 x^2 dif x = 1/3 $
+```
+
+```cetz
+circle((0, 0), radius: 1)
+line((0, 0), (1, 0), mark: (end: ">"))
+content((0.5, 0.2), $r$)
+```
+
+```tikzkit
+\begin{tikzpicture}
+  \draw (0,0) circle (1);
+  \node at (0,0) {$r$};
+\end{tikzpicture}
+```
+````
+
+`typst` accepts a complete Typst snippet with an automatically sized page and a
+2 pt margin. `cetz` supplies the CeTZ canvas and imports `draw`, so write drawing
+statements directly without `#canvas` or leading `#` commands. For a complete
+CeTZ document, use `typst` and import `"@preview/cetz:0.4.2"` explicitly.
+
+The offline package includes CeTZ 0.4.2, its oxifmt 1.0.0 dependency, and New
+Computer Modern text and math fonts. Other packages, host files, system fonts
+and remote resources are unavailable. Each block is independent. Typst/CeTZ
+errors are reported by the Peerpedia preview. Fence names appear in completion;
+Typst/CeTZ do not currently have dedicated editor completion or diagnostics.
+
+`tikzkit` uses a JavaScript interpreter for supported TikZ syntax, with its own
+offline fonts. It is not a full TeX implementation and can differ visually from
+`tikz`. Unsupported commands report an error; change the fence to `tikz` when
+full TeX compatibility is needed. Engines are never substituted automatically.
+
+All engines share the limit of 32 diagrams per paper and 32 KiB of source per
+diagram. New-engine SVG output is limited to 8 MiB. Compilers start on demand,
+reuse workers and compiled graphics, and stop idle workers after 30 seconds.
+
+New-engine workers are also recycled after 128 compilation attempts to bound
+long-session compiler memoization. Successful SVG caches survive this recycle.

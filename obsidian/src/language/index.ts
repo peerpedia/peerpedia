@@ -298,7 +298,7 @@ export function scanChapter(source: string, path: string): {
             addLabels(bib.labels);
             diagnostics.push(...bib.diagnostics);
           }
-        } else if (language && /^(?:math|tikz|tex|latex)$/.test(language)) {
+        } else if (language && /^(?:math|tikz|tikzkit|tex|latex)$/.test(language)) {
           marks.push({ from, to, kind: "formula" });
           if (language === "tikz" && node.lastChild?.name === "CodeMark") {
             const opening = source.slice(from, source.indexOf("\n", from)).trimEnd();
