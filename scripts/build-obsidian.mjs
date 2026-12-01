@@ -11,7 +11,7 @@ function npm(args) {
   execFileSync("npm", args, { cwd: root, stdio: "inherit" });
 }
 
-for (const directory of ["packages/peerpedia-renderer", "packages/peerpedia-theme", "editor", "obsidian"]) {
+for (const directory of ["packages/bananamark-diagrams", "packages/peerpedia-renderer", "packages/peerpedia-theme", "editor", "obsidian"]) {
   npm(["ci", "--ignore-scripts", "--prefix", directory]);
 }
 npm(["run", "prepare:browser", "--prefix", "packages/peerpedia-renderer"]);

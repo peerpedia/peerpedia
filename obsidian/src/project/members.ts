@@ -1,25 +1,13 @@
 import { isManuscriptPath, pathKey } from "./path-identity";
-import { ProjectReadError, type PaperConfig } from "./types";
+import { ProjectReadError, type ChapterSpec, type PaperConfig } from "./types";
 
 export const CONFIG_PATH = "paper.json";
 
 export function projectMembers(config: PaperConfig): readonly string[] {
-  const members = [CONFIG_PATH];
-  const paths = new Map([[pathKey(CONFIG_PATH), CONFIG_PATH]]);
-  const ids = new Set<string>();
-  for (const chapter of config.chapters ?? []) {
-    const key = chapter.id.toLowerCase();
-    if (!/^[A-Za-z0-9_-]{1,64}$/.test(chapter.id) || ids.has(key)) {
-      throw new ProjectReadError(CONFIG_PATH, `Invalid or duplicate chapter ID "${chapter.id}".`);
-    }
-    ids.add(key);
-    if (!/\.md$/i.test(chapter.file)) {
-      throw new ProjectReadError(CONFIG_PATH, `Chapter path "${chapter.file}" must name a Markdown file.`);
-    }
-    members.push(chapter.file);
-  }
-  if (members.length === 1) members.push("paper.md");
+  const chapters = config.chapters?.map((chapter: ChapterSpec): string => chapter.file) ?? [];
+  const members = [CONFIG_PATH, ...(chapters.length ? chapters : ["paper.md"])];
   if (config.bibliography) members.push(config.bibliography);
+  const paths = new Map([[pathKey(CONFIG_PATH), CONFIG_PATH]]);
   for (const path of members.slice(1)) {
     if (!isManuscriptPath(path)) throw new ProjectReadError(CONFIG_PATH, `Unsafe project path "${path}".`);
     const key = pathKey(path);

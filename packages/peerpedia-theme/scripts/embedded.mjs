@@ -1,11 +1,12 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import postcss from "postcss";
+import rewriteUrls from "postcss-url";
 import wawoff2 from "wawoff2";
 
 /** Build-time resource adapter for hosts that distribute only JavaScript and CSS.
  * @param {string} directory
- * @returns {Promise<{css:string,assets:object,resources:Record<string,string>}>} */
+ * @returns {Promise<{css:string,inlineCss:string,assets:object,resources:Record<string,string>}>} */
 export async function embeddedTheme(directory) {
   const assets = JSON.parse(
     await readFile(join(directory, "assets.json"), "utf8"),
@@ -58,9 +59,28 @@ export async function embeddedTheme(directory) {
     /** @param {string} name @returns {string} */ (name) =>
       name.replace(/\.ttf$/, ".woff2"),
   );
+  const inline = await postcss([
+    rewriteUrls({
+      /** @param {{url:string}} asset @returns {string} */
+      url: (asset) => {
+        const name = asset.url.replace(/^\.\//, "");
+        if (!resources[name])
+          throw new Error("Unexpected theme resource: " + name);
+        return resources[name];
+      },
+    }),
+  ]).process(css.clone(), { from: undefined });
+  for (const path of assets.tikz.fonts) {
+    const family = /^tikz\/([\w-]+)\.woff2$/.exec(path)?.[1];
+    if (!family) throw new Error("Invalid diagram font");
+    inline.root.append(
+      `@font-face{font-family:tikzjax-${family};src:url("${resources[path]}") format("woff2")}`,
+    );
+  }
   return {
     assets,
     resources,
     css: css.toString(),
+    inlineCss: inline.root.toString(),
   };
 }

@@ -1,7 +1,9 @@
 declare module "bananamark-codemirror" {
-  export const highlightClasses: import("@lezer/highlight").Highlighter;
-  type EditorState = import("@codemirror/state").EditorState;
-  type Text = import("@codemirror/state").Text;
+  export function bananamark(options: {
+    dialect: ReturnType<typeof import("bananamark").defineDialect>;
+    completion: {otherLabels(): import("../host/suggest").ExternalLabel[]};
+    lint: {labels: import("../host/suggest").ExternalLabel[]};
+  }): import("@codemirror/state").Extension;
 
   export interface Problem {
     line: number;
@@ -10,39 +12,19 @@ declare module "bananamark-codemirror" {
     code?: string;
   }
 
-  export function declaredLabels(source: string, options?: { bibliography?: boolean }): { name: string; text: string }[];
-  export function inFormula(state: EditorState, pos: number): boolean;
-  export function matchingEnd(state: EditorState, from: number, to: number): { from: number; to: number } | null;
+  export function completionSources(options: {
+    dialect: ReturnType<typeof import("bananamark").defineDialect>;
+    otherLabels(): { name: string; text: string; page: string }[];
+  }): import("@codemirror/autocomplete").CompletionSource[];
   export function checkDocument(source: string, options: {
     dialect: ReturnType<typeof import("bananamark").defineDialect>;
     labels?: readonly { name: string; text: string; page: string }[];
     key?: string;
   }): Problem[];
-  export function problemRange(doc: Text, lineNumber: number, column?: number): { from: number; to: number };
-}
-
-declare module "bananamark-codemirror/katex-commands.json" {
-  const data: {
-    commands: readonly (readonly [name: string, args: number, glyph?: string])[];
-    environments: readonly (readonly [name: string, args: number])[];
-  };
-  export default data;
-}
-
-declare module "bananamark/scan" {
-  export const labelledMarkerSource: string;
-  export function fenceMarker(line: string): string | undefined;
-  export function closesFence(marker: string | undefined, open: string): boolean;
-  export function escaped(source: string, offset: number): boolean;
 }
 
 declare module "bananamark/internal/scan.mjs" {
-  export const referenceStop: RegExp;
   export function validReferenceName(value: string): boolean;
-}
-
-declare module "bananamark/internal/lists.mjs" {
-  export function parseLists(source: string): { items: readonly { id: string; start: number; end: number }[] };
 }
 
 declare module "bananamark/internal/markup.mjs" {

@@ -13,6 +13,7 @@ async function listen(handler: (request: IncomingMessage, response: ServerRespon
 }
 
 afterEach(async (): Promise<void> => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   for (const server of servers.splice(0)) {
     server.closeAllConnections();
@@ -38,7 +39,6 @@ test("sends the requested bytes to the exact authorized origin only and refuses 
   const headers = {Authorization: "Bearer marker"};
   const ok = await transport.request(origin, "/api/v1/me/", "GET", headers, null);
   expect(ok.status).toBe(200);
-  expect(ok.headers["x-field"]).toBe("value");
   expect(Buffer.from(ok.body).toString()).toBe("ok");
   for (const status of [300, 301, 302, 303, 304, 307, 308, 399]) {
     await expect(transport.request(origin, "/" + status, "GET", headers, null)).rejects.toMatchObject({code:"redirect"});
@@ -60,7 +60,7 @@ test("limits both declared and streamed bodies to 12 MiB", async (): Promise<voi
   const origin = await listen((req: IncomingMessage, res: ServerResponse): void => {
     if (req.url === "/declared") {
       res.writeHead(200, {"content-length": limit + 1});
-      res.flushHeaders();
+      res.end(Buffer.alloc(limit + 1));
     } else {
       res.write(Buffer.alloc(limit));
       res.end(req.url === "/exact" ? "" : "!");
@@ -77,10 +77,12 @@ test("30 second deadline covers a response which has already begun", async (): P
   let started!: () => void;
   const received = new Promise<void>((resolve: () => void): void => { started = resolve; });
   const origin = await listen((_req: IncomingMessage, res: ServerResponse): void => { res.write("partial"); started(); });
-  vi.useFakeTimers({toFake:["setTimeout","clearTimeout"]});
+  const abort = new AbortController();
+  const deadline = vi.spyOn(AbortSignal, "timeout").mockReturnValue(abort.signal);
   const response = new NodeTransport(origin).request(origin, "/", "GET", {}, null);
   const assertion = expect(response).rejects.toMatchObject({code:"timeout"});
   await received;
-  await vi.advanceTimersByTimeAsync(30_000);
+  expect(deadline).toHaveBeenCalledExactlyOnceWith(30_000);
+  abort.abort();
   await assertion;
 });

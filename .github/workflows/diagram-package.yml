@@ -1,0 +1,32 @@
+name: Diagram package candidate
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ["22", "24", "26"]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+          cache-dependency-path: packages/bananamark-diagrams/npm-shrinkwrap.json
+      - run: npm ci --ignore-scripts
+        working-directory: packages/bananamark-diagrams
+      - run: npm run typecheck
+        working-directory: packages/bananamark-diagrams
+      - run: npm test
+        working-directory: packages/bananamark-diagrams
+      - name: Pack and verify an unconfigured consumer
+        run: npm run test:package -- --output "$RUNNER_TEMP/diagram-candidate"
+        working-directory: packages/bananamark-diagrams
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bananamark-diagrams-node-${{ matrix.node }}
+          path: ${{ runner.temp }}/diagram-candidate/
+          if-no-files-found: error

@@ -3,6 +3,10 @@ WORKDIR /app/packages/peerpedia-theme
 COPY packages/peerpedia-theme/package*.json ./
 RUN npm ci --ignore-scripts
 
+WORKDIR /app/packages/bananamark-diagrams
+COPY packages/bananamark-diagrams/ ./
+RUN npm ci --ignore-scripts
+
 WORKDIR /app/packages/peerpedia-renderer
 COPY packages/peerpedia-renderer/package*.json ./
 RUN npm ci --ignore-scripts
@@ -35,8 +39,10 @@ CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers
 FROM node:22-alpine AS content-renderer
 WORKDIR /app/editor
 COPY --from=reader-assets /app/editor /app/editor
+COPY --from=reader-assets /app/packages/bananamark-diagrams /app/packages/bananamark-diagrams
 COPY --from=reader-assets /app/packages/peerpedia-renderer /app/packages/peerpedia-renderer
-RUN npm prune --omit=dev --ignore-scripts --prefix /app/packages/peerpedia-renderer \
+RUN npm prune --omit=dev --ignore-scripts --prefix /app/packages/bananamark-diagrams \
+    && npm prune --omit=dev --ignore-scripts --prefix /app/packages/peerpedia-renderer \
     && mkdir /cache && chown node:node /cache
 ENV BANANAMARK_CACHE=/cache
 USER node

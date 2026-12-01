@@ -1,0 +1,2 @@
+# Preserve upstream compiler resources verbatim, including their original whitespace.
+packages/bananamark-diagrams/resources/** -text -whitespace linguist-vendored

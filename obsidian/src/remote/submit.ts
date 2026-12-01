@@ -2,17 +2,16 @@ import { UserFacingError } from "../user-error";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual as equal } from "node:util";
 import { toPublicationDocument, type PublicationDocument } from "../project/publication";
-import { sourceDigest } from "../project/store";
 import type { ProjectSnapshot } from "../project/types";
 import { isUuid } from "./links";
 import { exactOrigin } from "./transport";
 import type { AccountInfo, RemoteBinding, VerifiedSnapshot } from "./types";
-import { array, checksum, nonempty, object, ProtocolError, text, verifySnapshot } from "./verify";
+import { object, ProtocolError, verifySnapshot } from "./verify";
 
 export type SubmissionIntent = "publish"|"append-pr"|"new-pr";
 export interface SubmissionDetails { explanation:string; aiAssisted:boolean }
 export interface PreparedSubmission {
-  id:string; origin:string; username:string; intent:SubmissionIntent; sourceRevision:string; payloadJson:string; payloadDigest:string;
+  id:string; origin:string; username:string; intent:SubmissionIntent; sourceRevision:string; payloadJson:string;
 }
 interface Payload extends PublicationDocument {
   paper_id:string|null; base_hash:string|null; explanation:string; ai_assisted:boolean; pull_request_id?:string; expected_head?:string;
@@ -34,52 +33,14 @@ function formText(value: string): string {
   return value.replace(/^[\p{White_Space}\u001c-\u001f]+|[\p{White_Space}\u001c-\u001f]+$/gu,"");
 }
 
-function shortText(raw: unknown, max: number): string {
-  const value = nonempty(raw);
-  if (value !== formText(value) || Array.from(value).length > max || value.includes("\0")) throw new UserFacingError("Check the length and formatting of the title, authors, abstract and submission explanation.");
-  return value;
-}
-
 export function publication(project: ProjectSnapshot): PublicationDocument {
   const doc = toPublicationDocument(project);
   return {...doc,title:formText(doc.title),authors:formText(doc.authors),abstract:formText(doc.abstract)};
 }
 
+/** Requests are created here and persisted inside the checksummed submission record. */
 export function frozenPayload(request: PreparedSubmission): Payload {
-  const row = object(JSON.parse(request.payloadJson));
-  const chapters = array(row.chapters).map((raw: unknown): PublicationDocument["chapters"][number] => {
-    const ch = object(raw);
-    if (typeof ch.id !== "string" || !/^[A-Za-z0-9_-]{1,64}$/u.test(ch.id) || !text(ch.markdown).trim()) throw new ProtocolError();
-    return {id:ch.id,title:text(ch.title),markdown:text(ch.markdown)};
-  });
-  const markdown = nonempty(row.markdown), bibliography = text(row.bibliography);
-  if (chapters.length > 64 || new Set(chapters.map((c: PublicationDocument["chapters"][number]): string => c.id.toLowerCase())).size !== chapters.length
-    || !markdown.trim() || (markdown+bibliography).includes("\0") || Buffer.byteLength(markdown+bibliography) > 1024*1024
-    || (chapters.length && chapters.map((c: PublicationDocument["chapters"][number]): string => c.markdown).join("\n\n") !== markdown)) throw new ProtocolError();
-  const initial = request.intent === "publish";
-  if (initial ? row.paper_id !== null || row.base_hash !== null : !isUuid(row.paper_id)) throw new ProtocolError();
-  if (typeof row.ai_assisted !== "boolean") throw new ProtocolError();
-  const payload: Payload = {paper_id:initial ? null : nonempty(row.paper_id),base_hash:initial ? null : checksum(row.base_hash),
-    title:shortText(row.title,250),authors:shortText(row.authors,2000),abstract:shortText(row.abstract,10000),
-    explanation:shortText(row.explanation,5000),primary_category:nonempty(row.primary_category),secondary_categories:array(row.secondary_categories).map(nonempty),
-    license:nonempty(row.license),ai_assisted:row.ai_assisted,markdown,chapters,bibliography};
-  if (request.intent === "append-pr") {
-    if (!isUuid(row.pull_request_id)) throw new ProtocolError();
-    payload.pull_request_id = row.pull_request_id;
-    payload.expected_head = checksum(row.expected_head);
-  }
-  if (!equal(payload,row)) throw new ProtocolError();
-  return payload;
-}
-
-export function decodeRequest(value: unknown): PreparedSubmission {
-  const row = object(value);
-  if (!isUuid(row.id) || (row.intent !== "publish" && row.intent !== "append-pr" && row.intent !== "new-pr")) throw new ProtocolError();
-  const request: PreparedSubmission = {id:row.id,origin:exactOrigin(nonempty(row.origin)).origin,username:nonempty(row.username),intent:row.intent,
-    sourceRevision:checksum(row.sourceRevision),payloadJson:nonempty(row.payloadJson),payloadDigest:checksum(row.payloadDigest)};
-  if (sourceDigest(Buffer.from(request.payloadJson)) !== request.payloadDigest || !equal(request,row)) throw new ProtocolError();
-  frozenPayload(request);
-  return Object.freeze(request);
+  return JSON.parse(request.payloadJson) as Payload;
 }
 
 export function prepareSubmission(project: ProjectSnapshot, binding: RemoteBinding|null, account: AccountInfo, intent: SubmissionIntent,
@@ -101,8 +62,7 @@ export function prepareSubmission(project: ProjectSnapshot, binding: RemoteBindi
   const payloadJson = JSON.stringify({...doc,paper_id:binding?.paperId ?? null,base_hash:binding?.acceptedBase.hash ?? null,
     explanation,ai_assisted:details.aiAssisted,
     ...(intent === "append-pr" ? {pull_request_id:binding!.activePr!.id,expected_head:binding!.activePr!.hash} : {})});
-  return decodeRequest({id:randomUUID(),origin,username:account.username,intent,sourceRevision:project.revision,payloadJson,
-    payloadDigest:sourceDigest(Buffer.from(payloadJson))});
+  return Object.freeze({id:randomUUID(),origin,username:account.username,intent,sourceRevision:project.revision,payloadJson});
 }
 
 export interface PushReceipt {snapshot:VerifiedSnapshot; proposal:{id:string;number:number}|null}

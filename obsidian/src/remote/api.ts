@@ -1,8 +1,9 @@
+import type { PushReceipt } from "./submit";
 import { UserFacingError } from "../user-error";
 import { decodeAccount } from "./account";
 import { isPublicId, isUuid } from "./links";
 import { exactOrigin } from "./transport";
-import type { AccountInfo, Category, LicenseOption, PrHead, Transport, VerifiedSnapshot } from "./types";
+import type { AccountInfo, PrHead, Transport, VerifiedSnapshot } from "./types";
 import { array, checksum, nonempty, object, ProtocolError, readStatus, verifySnapshot } from "./verify";
 
 export class HttpStatusError extends UserFacingError {
@@ -21,39 +22,14 @@ function prHead(raw: unknown): PrHead {
   return {id: row.id, hash: checksum(row.head_hash), submissionId: row.head_id, owner: nonempty(row.contributor), status};
 }
 
-function licenseOption(raw: unknown, origin: string): LicenseOption {
-  const row = object(raw);
-  let url: URL;
-  try { url = new URL(nonempty(row.url), origin); } catch { throw new ProtocolError(); }
-  const localHttp = url.protocol === "http:" && url.origin === origin;
-  if ((url.protocol !== "https:" && !localHttp) || url.username || url.password) throw new ProtocolError();
-  return {code: nonempty(row.code), label: nonempty(row.label), url: url.href};
-}
-
 export function decodeJson(body: Uint8Array): unknown {
   try {
     const source = new TextDecoder("utf-8", {fatal: true}).decode(body);
-    // Check the numeric lexeme before trusting its rounded JS representation.
-    return JSON.parse(source, (_key: string, value: unknown, context?: {source?: string}): unknown => {
-      if (typeof value === "number" && (!Number.isSafeInteger(value) || Object.is(value, -0)
-        || context?.source !== String(value))) throw new ProtocolError();
-      return value;
-    });
+    return JSON.parse(source);
   } catch { throw new ProtocolError(); }
 }
 
-export interface ProposalSnapshot {
-  snapshot: VerifiedSnapshot;
-  proposal: {id:string; number:number} | null;
-}
-
-export async function proposalReceipt(api: PeerpediaApi, saved: VerifiedSnapshot): Promise<ProposalSnapshot> {
-  const response = await api.proposalSnapshot(saved.submissionId);
-  const {snapshot} = response;
-  if (snapshot.hash !== saved.hash || snapshot.submissionId !== saved.submissionId || snapshot.paperId !== saved.paperId)
-    throw new UserFacingError("The proposal snapshot does not match. Compare the versions again.");
-  return response;
-}
+export type ProposalSnapshot = PushReceipt;
 
 export class PeerpediaApi {
   constructor(readonly origin: string, private readonly transport: Transport) { exactOrigin(origin); }
@@ -78,11 +54,6 @@ export class PeerpediaApi {
       || (wrapper.paper_identifier !== null && !isPublicId(wrapper.paper_identifier))
       || (isUuid(paperId) ? result.paperId !== paperId : wrapper.paper_identifier !== paperId)) throw new ProtocolError();
     return result;
-  }
-
-  async snapshot(id: string): Promise<VerifiedSnapshot> {
-    const {snapshot} = await this.proposalSnapshot(id);
-    return snapshot;
   }
 
   async proposalSnapshot(id: string): Promise<ProposalSnapshot> {
@@ -116,16 +87,4 @@ export class PeerpediaApi {
     try { return decodeAccount(this.origin, raw); } catch { throw new ProtocolError(); }
   }
 
-  async categories(): Promise<readonly Category[]> {
-    const raw = object(await this.get("categories/"));
-    return array(raw.categories).map((item: unknown): Category => {
-      const row = object(item);
-      return {id: nonempty(row.code), name: nonempty(row.name)};
-    });
-  }
-
-  async licenses(): Promise<readonly LicenseOption[]> {
-    const raw = object(await this.get("licenses/"));
-    return array(raw.licenses).map((item: unknown): LicenseOption => licenseOption(item, this.origin));
-  }
 }

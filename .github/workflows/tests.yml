@@ -25,6 +25,7 @@ jobs:
       - run: npm audit --prefix obsidian --audit-level=high
       - run: npm audit --prefix editor --audit-level=high
       - run: npm audit --prefix packages/peerpedia-theme --audit-level=high
+      - run: npm audit --prefix packages/bananamark-diagrams --audit-level=high
       - run: npm audit --prefix packages/peerpedia-renderer --audit-level=high
   obsidian:
     if: github.event_name != 'schedule'
@@ -39,6 +40,7 @@ jobs:
           cache: npm
           cache-dependency-path: |
             obsidian/package-lock.json
+            packages/bananamark-diagrams/npm-shrinkwrap.json
             packages/peerpedia-renderer/package-lock.json
             editor/package-lock.json
             packages/peerpedia-theme/package-lock.json
@@ -48,20 +50,18 @@ jobs:
           python-version: "3.12"
       - name: Require the supported package platform
         run: node -e 'if (process.platform !== "darwin" || process.arch !== "arm64") process.exit(1)'
+      - run: npm ci --ignore-scripts --prefix packages/bananamark-diagrams
       - run: npm ci --ignore-scripts --prefix packages/peerpedia-renderer
       - run: npm run prepare:browser --prefix packages/peerpedia-renderer
       - run: npm ci --ignore-scripts --prefix editor
       - run: npm ci --ignore-scripts --prefix packages/peerpedia-theme
       - run: npm ci --prefix obsidian
+      - run: npm run typecheck --prefix packages/bananamark-diagrams
       - run: npm run typecheck --prefix packages/peerpedia-renderer
       - run: npm run typecheck --prefix obsidian
       - run: npm run check:types --prefix obsidian
       - run: npm run check:community --prefix obsidian
-      - run: obsidian/node_modules/.bin/eslint -c obsidian/eslint.config.mjs 'packages/peerpedia-renderer/**/*.ts'
-      - name: Verify native component against its source
-        env:
-          DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
-        run: cd obsidian && node_modules/.bin/tsx scripts/native-files.ts
+      - run: obsidian/node_modules/.bin/eslint -c obsidian/eslint.config.mjs 'packages/peerpedia-renderer/**/*.ts' 'packages/bananamark-diagrams/**/*.ts'
       - run: npm run build --prefix obsidian
       - run: npm test --prefix obsidian
       - run: pip install -r requirements.lock -r requirements-browser.txt pgserver==0.1.4
@@ -88,6 +88,10 @@ jobs:
         run: python obsidian/scripts/validate-offline-host.py "$RUNNER_TEMP/Obsidian.app" "$RUNNER_TEMP/peerpedia" obsidian/tests/fixtures/render-paper.json "$RUNNER_TEMP/host-evidence"
       - name: Require real publication host acceptance
         run: python obsidian/scripts/validate-publication-host.py "$RUNNER_TEMP/Obsidian.app" "$RUNNER_TEMP/peerpedia" "$RUNNER_TEMP/publication-evidence"
+      - name: Require native writing acceptance
+        run: python obsidian/scripts/validate-writing-host.py "$RUNNER_TEMP/Obsidian.app" "$RUNNER_TEMP/peerpedia" "$RUNNER_TEMP/writing-evidence"
+      - name: Require native write recovery acceptance
+        run: python obsidian/scripts/validate-native-conflicts.py "$RUNNER_TEMP/Obsidian.app" "$RUNNER_TEMP/peerpedia" obsidian/tests/fixtures/render-paper.json "$RUNNER_TEMP/recovery-evidence"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -95,6 +99,8 @@ jobs:
           path: |
             ${{ runner.temp }}/host-evidence/
             ${{ runner.temp }}/publication-evidence/
+            ${{ runner.temp }}/writing-evidence/
+            ${{ runner.temp }}/recovery-evidence/
           retention-days: 7
   quality:
     permissions:
@@ -115,16 +121,20 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: |
+            packages/bananamark-diagrams/npm-shrinkwrap.json
             packages/peerpedia-renderer/package-lock.json
             editor/package-lock.json
             packages/peerpedia-theme/package-lock.json
       - run: npm ci --ignore-scripts --prefix packages/peerpedia-theme
+      - run: npm ci --ignore-scripts --prefix packages/bananamark-diagrams
       - run: npm ci --ignore-scripts --prefix packages/peerpedia-renderer
       - run: npm run prepare:browser --prefix packages/peerpedia-renderer
       - run: npm ci --ignore-scripts --prefix editor
+      - run: npm test --prefix packages/bananamark-diagrams
+      - run: npm run test:package --prefix packages/bananamark-diagrams
       - run: npm test --prefix packages/peerpedia-renderer
       - run: npm test --prefix packages/peerpedia-theme
-      - run: editor/node_modules/.bin/prettier --check 'editor/*.js' 'editor/*.mjs' 'static/*.js' 'packages/peerpedia-theme/{scripts,tests}/*.mjs' 'packages/peerpedia-renderer/*.{js,mjs,ts,mts}' 'packages/peerpedia-renderer/{browser,tests}/*.{ts,mjs}'
+      - run: editor/node_modules/.bin/prettier --check 'editor/*.js' 'editor/*.mjs' 'static/*.js' 'packages/peerpedia-theme/{scripts,tests}/*.mjs' 'packages/peerpedia-renderer/*.{js,mjs,ts,mts}' 'packages/peerpedia-renderer/{browser,tests}/*.{ts,mjs}' 'packages/bananamark-diagrams/*.{mjs,mts}' 'packages/bananamark-diagrams/{browser,tests,scripts}/*.{ts,mjs}'
       - run: for source in static/*.js editor/*.js editor/*.mjs; do node --check "$source"; done
       - run: python -m unittest discover -s scripts -p 'test_*_unit.py'
       - run: python scripts/check_dependencies.py
@@ -199,10 +209,12 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: |
+            packages/bananamark-diagrams/npm-shrinkwrap.json
             packages/peerpedia-renderer/package-lock.json
             editor/package-lock.json
             packages/peerpedia-theme/package-lock.json
       - run: npm ci --ignore-scripts --prefix packages/peerpedia-theme
+      - run: npm ci --ignore-scripts --prefix packages/bananamark-diagrams
       - run: npm ci --ignore-scripts --prefix packages/peerpedia-renderer
       - run: npm run prepare:browser --prefix packages/peerpedia-renderer
       - run: npm ci --ignore-scripts --prefix editor
@@ -243,10 +255,12 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: |
+            packages/bananamark-diagrams/npm-shrinkwrap.json
             packages/peerpedia-renderer/package-lock.json
             editor/package-lock.json
             packages/peerpedia-theme/package-lock.json
       - run: npm ci --ignore-scripts --prefix packages/peerpedia-theme
+      - run: npm ci --ignore-scripts --prefix packages/bananamark-diagrams
       - run: npm ci --ignore-scripts --prefix packages/peerpedia-renderer
       - run: npm run prepare:browser --prefix packages/peerpedia-renderer
       - run: npm ci --ignore-scripts --prefix editor

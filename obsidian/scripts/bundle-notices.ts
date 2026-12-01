@@ -1,3 +1,4 @@
+import { engineLicense, resourceNotices } from "../../packages/bananamark-diagrams/notices.mjs";
 import { readFile, readdir } from "node:fs/promises";
 import { join, resolve } from "node:path";
 
@@ -13,9 +14,10 @@ export async function bundleNotices(inputs: readonly string[], theme: string): P
     const metadata: {name:string;version:string} = JSON.parse(await readFile(join(root,"package.json"),"utf8"));
     const licenses = (await readdir(root)).filter((name:string):boolean=>/^(?:licen[sc]e|copying|notice)(?:[._-]|$)/i.test(name));
     if (!licenses.length) {
-      // boolbase 1.0.0 omits its upstream ISC license file from the npm tarball.
-      if (metadata.name !== "boolbase" || metadata.version !== "1.0.0") throw new Error("Missing bundled license: " + metadata.name);
-      sections.push("boolbase 1.0.0\n" + await readFile("licenses/boolbase-1.0.0-LICENSE.txt","utf8"));
+      const fallback = join("licenses", metadata.name.replaceAll("/", "-") + "-" + metadata.version + "-LICENSE.txt");
+      const provided = await engineLicense(metadata) ?? await readFile(fallback, "utf8").catch((): null => null);
+      if (!provided) throw new Error("Missing bundled license: " + metadata.name);
+      sections.push(metadata.name + " " + metadata.version + "\n" + provided);
     }
     for (const name of licenses) sections.push(metadata.name + " " + metadata.version + "\n" + await readFile(join(root,name),"utf8"));
   }
@@ -24,5 +26,6 @@ export async function bundleNotices(inputs: readonly string[], theme: string): P
   for (const name of [assets.katex.license,assets.katex.stylesheetLicense,assets.tikz.license,assets.bananaMark.license]) {
     sections.push(name + "\n" + await readFile(join(theme,name),"utf8"));
   }
+  sections.push(...await resourceNotices());
   return "\n/*! Third-party notices\n" + sections.join("\n\n").replaceAll("*/", "* /") + "\n*/\n";
 }

@@ -23,6 +23,20 @@ def _renderer_version(static_url: str) -> str:
     ):
         digest.update(name.encode())
         digest.update((settings.BASE_DIR / name).read_bytes())
+    # Source, engine locks and offline resources change independently of the public
+    # release label. --refresh must not select a pre-change reading artifact.
+    inputs = []
+    for package in ("peerpedia-renderer", "bananamark-diagrams"):
+        shared = settings.BASE_DIR / "packages" / package
+        inputs.extend(
+            path
+            for path in shared.iterdir()
+            if path.is_file() and path.suffix in {".mjs", ".js", ".json"}
+        )
+        inputs.extend(path for path in (shared / "resources").rglob("*") if path.is_file())
+    for path in sorted(inputs):
+        digest.update(path.relative_to(settings.BASE_DIR).as_posix().encode())
+        digest.update(path.read_bytes())
     digest.update(static_url.encode())
     return digest.hexdigest()
 

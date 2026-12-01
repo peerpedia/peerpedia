@@ -1,10 +1,10 @@
 import { createHash } from "node:crypto";
-import { tikz } from "bananamark-tikz";
+import { createDiagrams } from "./diagrams.mjs";
 import { createDocumentRenderer } from "./core.mjs";
 export const renderDocument = createDocumentRenderer({
   /** @param {string} source @returns {string} */
   hash: (source) => createHash("sha256").update(source).digest("hex"),
-  createDiagrams: tikz,
+  createDiagrams,
   /** @returns {string|undefined} */
   get cacheDirectory() {
     return process.env.BANANAMARK_CACHE || undefined;

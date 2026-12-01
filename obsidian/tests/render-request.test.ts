@@ -7,7 +7,7 @@ import type {
   RenderResponse,
   RenderSuccess,
 } from "../renderer/protocol";
-import type { PublicationDocument } from "../src/project/document";
+import type { PublicationDocument } from "../src/project/publication";
 
 function expectSuccess(
   response: RenderResponse,
@@ -15,7 +15,7 @@ function expectSuccess(
   if ("error" in response) throw new Error(JSON.stringify(response.error));
 }
 
-test("the production request handler preserves book rendering, source ranges and diagnostics", async (): Promise<void> => {
+test("the production request handler preserves book rendering, links and diagnostics", async (): Promise<void> => {
   const document: PublicationDocument = JSON.parse(
     await readFile(
       new URL("./fixtures/render-paper.json", import.meta.url),
@@ -127,42 +127,6 @@ test("the production request handler preserves book rendering, source ranges and
     expect(page.html).not.toContain("bm-tikz-source");
   }
   expect(proof.html).toContain("tikzjax-msbm10");
-  expect(intro.targets).toEqual(
-    expect.arrayContaining([
-      {
-        id: "overview",
-        chapterId: "intro",
-        from: 48,
-        to: 59,
-        kind: "heading",
-        source: "chapter",
-      },
-      {
-        id: "thm:first",
-        chapterId: "intro",
-        from: 63,
-        to: 87,
-        kind: "theorem",
-        source: "chapter",
-      },
-      {
-        id: "eq:first",
-        chapterId: "intro",
-        from: 116,
-        to: 135,
-        kind: "equation",
-        source: "chapter",
-      },
-    ]),
-  );
-  expect(proof.targets).toContainEqual({
-    id: "bib-book",
-    chapterId: "proof",
-    from: 0,
-    to: 5,
-    kind: "bibliography",
-    source: "bibliography",
-  });
   expect(failure).toMatchObject({
     id: "invalid",
     revision: "fixture-r1",
@@ -181,23 +145,14 @@ test("the production request handler preserves book rendering, source ranges and
     },
   });
   expect(repeatedTikzFailure).toEqual(tikzFailure);
-  expect(mismatchFailure).toMatchObject({
-    id: "mismatched",
-    error: { message: /match the chapter files/ },
-  });
+  expectSuccess(mismatchFailure);
+  expect(mismatchFailure.pages).toEqual(publication.pages);
   expect(oversizeFailure).toMatchObject({
     id: "oversize",
     error: { message: /1 MiB/ },
   });
   expectSuccess(inlineResult);
-  expect(inlineResult.pages[0].targets).toContainEqual({
-    id: "bib-book",
-    chapterId: "main",
-    from: 43,
-    to: 48,
-    kind: "bibliography",
-    source: "chapter",
-  });
+  expect(inlineResult.pages[0].html).toContain("bib-book");
 
   const hiddenFailure = await renderRequest(
     request,

@@ -44,6 +44,7 @@ address space.
 From the repository root:
 
 ```sh
+npm ci --ignore-scripts --prefix packages/bananamark-diagrams
 npm ci --ignore-scripts --prefix packages/peerpedia-renderer
 npm run prepare:browser --prefix packages/peerpedia-renderer
 npm run typecheck --prefix packages/peerpedia-renderer
@@ -90,3 +91,25 @@ and Adapter probes passed ordinary writes but did not preserve the existing
 old-descriptor and directory-identity guarantees, so replacing that helper is
 not justified by those probes. Official acceptance of this native boundary
 remains unresolved. This package is not published independently to npm.
+
+## Additional offline engines
+
+`typst` compiles a standalone snippet; `cetz` wraps drawing statements in the
+bundled CeTZ canvas. `tikzkit` explicitly selects the JavaScript TikZ interpreter.
+These do not change `tikz`, its preamble, or its compatibility. Usage and examples
+are in `obsidian/docs/usage.md` and the website Obsidian Help page.
+
+`diagrams.mjs` composes `bananamark-tikz` and the independent
+`@peerpedia/bananamark-diagrams` plugin through their standard `postprocess` and
+`close` lifecycle. This adapter applies the document time budget; `core.mjs`
+retains the 32-diagram and 32 KiB source limits. The new package owns Typst/CeTZ
+and TikZKit workers, SVG normalization, bounded caches, offline resources, resource
+fingerprints, browser worker construction and resource license notices. See
+[its public API and standalone verification](../bananamark-diagrams/README.md).
+
+The browser build consumes that package's esbuild configuration and supplies the
+existing host cache transport, legacy TeX worker and BananaMark DOM adapters.
+Shared parser/cache/hash dependencies are resolved once in the browser bundle.
+Website reading-copy fingerprints include both packages and shipped resources.
+The Obsidian reader extracts validated embedded font-face rules before passing
+article HTML through the host sanitizer; it does not own a second compiler.

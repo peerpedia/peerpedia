@@ -1,3 +1,4 @@
+import { configText } from "../src/project/chapters";
 import { createHash } from "node:crypto";
 
 import type { PaperConfig, ProjectSnapshot, SourceFile } from "../src/project/types";
@@ -20,15 +21,15 @@ export function projectFixture(): ProjectSnapshot {
     title: "A mathematical paper", authors: "Ada Example", abstract: "Worked examples",
     primary_category: "math.GT", secondary_categories: ["math.AT", "math.AG"], license: "CC-BY-4.0",
     chapters: [
-      { id: "intro", title: "Introduction", file: "chapters/z-intro.md" },
-      { id: "proof", title: "Proof", file: "chapters/a-proof.md" },
+      { id: "intro", title: "Introduction", file: "chapters/01 Introduction.md" },
+      { id: "proof", title: "Proof", file: "chapters/02 Proof.md" },
     ],
     bibliography: "references.yaml",
   };
   return fixtureSnapshot("paper", config, [
-    fixtureSource("paper.json", JSON.stringify(config, null, 2) + "\r\n"),
-    fixtureSource("chapters/z-intro.md", "# **Introduction** {@sec:intro}\r\n\r\n正文 😀\r\n"),
-    fixtureSource("chapters/a-proof.md", "Proof\n=====\n\n::: theorem {@thm:main}\nA statement [@example].\n:::\n"),
+    fixtureSource("paper.json", configText(config).replace(/\n/g, "\r\n")),
+    fixtureSource("chapters/01 Introduction.md", "# **Introduction** {@sec:intro}\r\n\r\n正文 😀\r\n"),
+    fixtureSource("chapters/02 Proof.md", "Proof\n=====\n\n::: theorem {@thm:main}\nA statement [@example].\n:::\n"),
     fixtureSource("references.yaml", "example:\r\n  type: book\r\n  title: An example\r\n  author: Ada Example\r\n  year: 2026\r\n"),
   ]);
 }

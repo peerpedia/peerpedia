@@ -4,6 +4,7 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { resolve, join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { browserDiagrams } from "@peerpedia/bananamark-diagrams/build";
 import { gzipSync, gunzipSync } from "node:zlib";
 
 const base = dirname(fileURLToPath(import.meta.url));
@@ -65,11 +66,11 @@ export async function buildBrowserRenderer(
 ): Promise<{ source: string; inputs: Record<string, string> }> {
   const inputs: Record<string, string> = {};
   async function source(path: string): Promise<string> {
-    const text = await readFile(path, "utf8");
+    const bytes = await readFile(path);
     inputs[path.slice(root.length + 1)] = createHash("sha256")
-      .update(text)
+      .update(bytes)
       .digest("hex");
-    return text;
+    return bytes.toString("utf8");
   }
   interface MemoryFiles {
     readdirSync(path: string): string[];
@@ -112,12 +113,15 @@ export async function buildBrowserRenderer(
       join(upstream, "node-tikzjax/package.json"),
     ),
   };
+  const diagrams = await browserDiagrams();
+  for (const [path, digest] of Object.entries(diagrams.inputs))
+    inputs[path.startsWith(root + "/") ? path.slice(root.length + 1) : path] =
+      digest;
   const aliases: Record<string, string> = {
-    "node:crypto": join(base, "browser/crypto.ts"),
-    crypto: join(base, "browser/crypto.ts"),
+    ...diagrams.alias,
+    crypto: diagrams.alias["node:crypto"],
     jsdom: join(base, "browser/dom.ts"),
     svgo: join(base, "browser/empty.ts"),
-    "node:worker_threads": join(base, "browser/threads.ts"),
     buffer: join(base, "node_modules/buffer/index.js"),
   };
   for (const key of [
@@ -138,10 +142,12 @@ export async function buildBrowserRenderer(
       write: false,
       format: "iife",
       platform: "browser",
+      external: ["worker_threads", "os", "child_process"],
       target: "es2022",
       minify: true,
       alias: aliases,
       plugins: [
+        ...diagrams.plugins,
         {
           name: "tikz-worker-entry",
           setup(plugin: PluginBuild): void {
@@ -162,10 +168,14 @@ export async function buildBrowserRenderer(
       inject: [join(base, "browser/globals.ts")],
       metafile: true,
       define: {
+        ...diagrams.define,
         __dirname: '"/"',
         "import.meta.url": '"file:///bananamark-tikz/index.mjs"',
         "process.env": "{}",
-        __TIKZ_WORKER__: JSON.stringify(tikz),
+        __DIAGRAM_WORKERS__: JSON.stringify({
+          ...diagrams.workers,
+          "worker.mjs": tikz,
+        }),
         __TEX_ASSETS__: JSON.stringify(texAssets),
         __RECIPE_FILES__: JSON.stringify(recipe),
       },
