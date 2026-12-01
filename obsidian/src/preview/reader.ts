@@ -24,10 +24,13 @@ export class PreviewReader {
       const article = doc?.querySelector("article");
       if (!doc || !article) return;
       this.article = article;
-      doc.head.appendChild(doc.createElement("style")).textContent = __PEERPEDIA_THEME__;
+      doc.head.appendChild(doc.createElement("style")).textContent =
+        __PEERPEDIA_THEME__;
       this.diagramFonts = doc.head.appendChild(doc.createElement("style"));
       article.addEventListener("click", (event: MouseEvent): void => {
-        const anchor = (event.target as Element | null)?.closest?.("a[data-preview-link]");
+        const anchor = (event.target as Element | null)?.closest?.(
+          "a[data-preview-link]",
+        );
         if (!anchor) return;
         event.preventDefault();
         if (event.isTrusted) link(anchor.getAttribute("data-preview-link")!);
@@ -50,7 +53,7 @@ export class PreviewReader {
     const doc = this.article?.ownerDocument;
     const target = id ? doc?.getElementById(id) : this.article;
     if (target) {
-      target.scrollIntoView({block: "start"});
+      target.scrollIntoView({ block: "start" });
     }
     return Boolean(target) || !doc;
   }
@@ -61,7 +64,9 @@ export class PreviewReader {
     const scroller = this.article.ownerDocument.scrollingElement;
     const top = scroller?.scrollTop ?? 0;
     if (this.diagramFonts) this.diagramFonts.textContent = diagramFontCss(html);
-    this.article.replaceChildren(articleFragment(this.article.ownerDocument, sanitizeHTMLToDom(html)));
+    this.article.replaceChildren(
+      articleFragment(this.article.ownerDocument, sanitizeHTMLToDom(html)),
+    );
     if (preserveScroll && scroller) scroller.scrollTop = top;
     else this.scroll(this.anchor);
   }

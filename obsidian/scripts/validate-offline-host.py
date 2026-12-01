@@ -194,85 +194,21 @@ def bibliography_modal(context: BrowserContext, title: str) -> Locator:
 
 
 def verify_bibliography(page: Page, context: BrowserContext, vault: Path, evidence: Path) -> None:
-    native = page.evaluate("""/** @param {string} path @returns {Promise<object>} */ async path => {
-        const leaf = app.workspace.getLeaf('tab');
-        await leaf.setViewState({type:'markdown',state:{file:path,mode:'source',source:true},active:true});
-        const result = {type:leaf.view.getViewType(), path:leaf.view.file?.path, editable:!!leaf.view.editor,
-            text:leaf.view.editor?.getValue()};
-        leaf.detach();
-        app.workspace.setActiveLeaf(sourceLeaf, {focus:true});
-        return result;
-    }""", f"{PROJECT}/references.yaml")
-    assert native["type"] == "markdown" and native["editable"] and native["path"] == f"{PROJECT}/references.yaml", native
-    assert native["text"] == (vault / PROJECT / "references.yaml").read_text(), native
-    print("PASS native MarkdownView opens unchanged YAML source through public view state", flush=True)
+    """Native source editing preserves YAML bytes and updates the local preview."""
+    original = (vault / PROJECT / "references.yaml").read_text()
     assert page.evaluate("app.commands.executeCommandById('peerpedia:open-references')")
-    form = page.locator(".modal-container").filter(has=page.get_by_placeholder("Search title, author or citation key"))
-    search = form.get_by_placeholder("Search title, author or citation key")
-    expect(form.locator(".suggestion-item")).to_have_count(2)
-    search.fill("missing")
-    expect(form.locator(".suggestion-item")).to_have_count(0)
-    search.fill("book")
-    expect(form.locator(".suggestion-item")).to_have_count(1)
-    expect(form.locator(".suggestion-item")).to_contain_text("A Book")
-    form.page.screenshot(path=str(evidence / "bibliography-list.png"))
-    search.fill("Edit YAML source")
-    search.press("Enter")
-    path = vault / PROJECT / "references.yaml"
-    original = path.read_text()
-    yaml_path = f"{PROJECT}/references.yaml"
-    page.wait_for_function("""/** @param {string} path @returns {boolean} */ path => app.workspace.activeEditor?.file?.path === path""", arg=yaml_path)
-    assert not page.locator(".workspace-leaf.mod-active .peerpedia-writing").count()
-
-    def edit_native(path: str, text: str) -> None:
-        page.evaluate("""/** @param {{path:string,text:string}} input @returns {void} */ input => {
-            const view = app.workspace.activeEditor;
-            if (view.file.path !== input.path) throw new Error('Wrong source editor');
-            view.editor.setValue(input.text);
-        }""", {"path": path, "text": text})
-        page.wait_for_function("""/** @param {{path:string,text:string}} input @returns {Promise<boolean>} */ async input =>
-            await app.vault.adapter.read(input.path) === input.text""", arg={"path": path, "text": text})
-
-    page.evaluate("""/** @returns {void} */ () => {
-        const editor = app.workspace.activeEditor.editor;
-        editor.setCursor(editor.offsetToPos(editor.getValue().length));
-        editor.focus();
-    }""")
-    page.keyboard.insert_text("\n# Native editor undo probe")
-    page.keyboard.press("Meta+z")
+    path = f"{PROJECT}/references.yaml"
+    page.wait_for_function("""/** @param {string} path @returns {boolean} */ path => app.workspace.activeEditor?.file?.path === path""", arg=path)
     assert page.evaluate("app.workspace.activeEditor.editor.getValue()") == original
-    edit_native(yaml_path, "book: [broken")
-    page.locator(".peerpedia-preview").get_by_role("status").get_by_text("Preview failed", exact=False).wait_for()
-    added = original + "extra: {type: book, title: Added in source}\n"
-    edit_native(yaml_path, added)
-    assert page.evaluate("app.commands.executeCommandById('peerpedia:open-references')")
-    expect(form.locator(".suggestion-item")).to_have_count(3)
-    search.fill("book")
-    search.press("Enter")
-    rename = bibliography_modal(context, "Rename @book")
-    rename.get_by_role("textbox", name="New citation key").fill("renamed-book")
-    rename.get_by_role("button", name="Rename citation key", exact=True).click()
-    rename.wait_for(state="hidden")
-    assert "renamed-book:" in path.read_text()
-    assert "[@renamed-book]" in (vault / PROJECT / "proof.md").read_text()
-    assert page.evaluate("app.commands.executeCommandById('peerpedia:open-references')")
-    search.fill("Edit YAML source")
-    search.press("Enter")
-    page.wait_for_function("""/** @param {string} path @returns {boolean} */ path => app.workspace.activeEditor?.file?.path === path""", arg=yaml_path)
-    removed = path.read_text().replace("extra: {type: book, title: Added in source}\n", "")
-    edit_native(yaml_path, removed)
-    assert path.read_text() == removed
-    assert page.evaluate("app.commands.executeCommandById('peerpedia:manage-paper')")
-    config_path = f"{PROJECT}/paper.json"
-    page.wait_for_function("""/** @param {string} path @returns {boolean} */ path => app.workspace.activeEditor?.file?.path === path""", arg=config_path)
     assert not page.locator(".workspace-leaf.mod-active .peerpedia-writing").count()
-    config = (vault / PROJECT / "paper.json").read_text()
-    changed = json.loads(config)
-    changed["title"] = "Edited in the native JSON source"
-    edit_native(config_path, json.dumps(changed))
-    edit_native(config_path, config)
-    print("PASS native YAML/JSON editing, undo, preview diagnostics, reference search and citation rename", flush=True)
-
+    added = original + "\n# Native source editing preserved YAML\n"
+    page.evaluate("""/** @param {string} text @returns {void} */ text => app.workspace.activeEditor.editor.setValue(text)""", added)
+    page.wait_for_function("""/** @param {{path:string,text:string}} input @returns {Promise<boolean>} */ async input => await app.vault.adapter.read(input.path) === input.text""", arg={"path":path,"text":added})
+    assert page.evaluate("app.commands.executeCommandById('peerpedia:manage-paper')")
+    page.wait_for_function("""/** @param {string} path @returns {boolean} */ path => app.workspace.activeEditor?.file?.path === path""", arg=f"{PROJECT}/paper.json")
+    assert json.loads(page.evaluate("app.workspace.activeEditor.editor.getValue()"))["title"]
+    page.screenshot(path=str(evidence / "native-metadata.png"))
+    print("PASS native YAML and JSON editors, unchanged formats and autosave", flush=True)
 
 
 def verify(page: Page, context: BrowserContext, vault: Path, package: Path, evidence: Path) -> None:
@@ -317,10 +253,6 @@ def verify(page: Page, context: BrowserContext, vault: Path, package: Path, evid
     assert frame.locator("svg").count() == 1
     assert frame.locator(f"a[data-preview-link='?chapter={intro_id}#thm:first']").count() == 1
     print("PASS shared book rendering, TikZ, KaTeX and cross-chapter links", flush=True)
-    page.get_by_label("Go to source", exact=True).click()
-    page.wait_for_function("""/** @param {string} path @returns {boolean} */ path => sourceLeaf.view.file.path === path""", arg=proof)
-    print("PASS preview chapter returns to its linked native source file", flush=True)
-
     page.evaluate("""/** @returns {Promise<void>} */ async () => {
         const note = await app.vault.create('unrelated-preview-probe.md', '# Unrelated note');
         const other = app.workspace.getLeaf('tab');

@@ -23,20 +23,6 @@ const bananaMark: Plugin = {
   },
 };
 
-// Embed the independently bundled worker in the standard single-file plugin.
-const worker = await build({
-  entryPoints: ["src/language/worker.ts"],
-  bundle: true,
-  format: "iife",
-  platform: "browser",
-  target: "es2022",
-  minify: production,
-  plugins: [bananaMark],
-  external: ["worker_threads", "os", "child_process"],
-  write: false,
-  metafile: true,
-});
-
 // Read manuscript titles outside a live editor. Keep the website's parser in its
 // own module: Obsidian's older StreamLanguage requires a viewport for nested TeX.
 const chapterInspection = await build({
@@ -69,7 +55,7 @@ const plugin = await build({
   sourcemap: production ? false : "inline",
   minify: production,
   plugins: [bananaMark, standaloneInspection],
-  define: { __PEERPEDIA_LANGUAGE_WORKER__: JSON.stringify(worker.outputFiles[0].text),
+  define: {
     __PEERPEDIA_RENDERER_WORKER__:JSON.stringify(preview.source), __PEERPEDIA_THEME__:JSON.stringify(theme.inlineCss) },
   external: [
     "obsidian", "electron", ...builtinModules,
@@ -79,13 +65,13 @@ const plugin = await build({
   ],
 });
 
-if (inputInventory && worker.metafile && chapterInspection.metafile && plugin.metafile) {
-  await writeFile(inputInventory, JSON.stringify([...Object.keys(worker.metafile.inputs), ...Object.keys(chapterInspection.metafile.inputs), ...Object.keys(plugin.metafile.inputs)]));
+if (inputInventory && chapterInspection.metafile && plugin.metafile) {
+  await writeFile(inputInventory, JSON.stringify([...Object.keys(chapterInspection.metafile.inputs), ...Object.keys(plugin.metafile.inputs)]));
 }
 
 // Build once from the website-owned theme; ship only the scoped editor rules here.
 await writeFile(join(dirname(outputFile), "styles.css"),
   await readFile("styles.css", "utf8") + "\n" + await readFile("../packages/peerpedia-theme/dist/syntax.css", "utf8") +
-  await bundleNotices([...Object.keys(worker.metafile!.inputs),...Object.keys(chapterInspection.metafile!.inputs),
+  await bundleNotices([...Object.keys(chapterInspection.metafile!.inputs),
     ...Object.keys(plugin.metafile!.inputs),...Object.keys(preview.inputs).map((path:string):string=>join("..",path))],
     "../packages/peerpedia-theme/dist"));

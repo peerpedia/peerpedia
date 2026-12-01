@@ -3,7 +3,9 @@ declare module "*/editor/dialect.js" {
 }
 
 declare module "*/peerpedia-theme/scripts/embedded.mjs" {
-  export function embeddedTheme(directory: string): Promise<{inlineCss: string}>;
+  export function embeddedTheme(
+    directory: string,
+  ): Promise<{ inlineCss: string }>;
 }
 
 declare module "truncate-utf8-bytes" {
@@ -11,5 +13,5 @@ declare module "truncate-utf8-bytes" {
 }
 
 declare module "*/editor/chapter-title.js" {
-  export function inspectChapter(source: string): {title: string};
+  export function inspectChapter(source: string): { title: string };
 }

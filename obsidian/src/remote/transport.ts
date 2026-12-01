@@ -12,14 +12,22 @@ const messages = {
 };
 
 export class TransportError extends UserFacingError {
-  constructor(readonly code: keyof typeof messages) { super(messages[code]); }
+  constructor(readonly code: keyof typeof messages) {
+    super(messages[code]);
+  }
 }
 
 export function exactOrigin(origin: string): URL {
   let url: URL;
-  try { url = new URL(origin); }
-  catch { throw new TransportError("destination"); }
-  if (url.origin !== origin || (url.protocol !== "https:" && url.protocol !== "http:")) {
+  try {
+    url = new URL(origin);
+  } catch {
+    throw new TransportError("destination");
+  }
+  if (
+    url.origin !== origin ||
+    (url.protocol !== "https:" && url.protocol !== "http:")
+  ) {
     throw new TransportError("destination");
   }
   return url;
@@ -28,32 +36,57 @@ export function exactOrigin(origin: string): URL {
 export class NodeTransport implements Transport {
   constructor(private readonly localTestOrigin?: string) {}
 
-  async request(origin: string, route: string, method: "GET" | "POST", headers: Readonly<Record<string,string>>,
-    body: Uint8Array | null): Promise<HttpResponse> {
+  async request(
+    origin: string,
+    route: string,
+    method: "GET" | "POST",
+    headers: Readonly<Record<string, string>>,
+    body: Uint8Array | null,
+  ): Promise<HttpResponse> {
     const base = exactOrigin(origin);
     const secure = base.protocol === "https:";
-    if (!secure && (origin !== this.localTestOrigin || !["127.0.0.1", "[::1]"].includes(base.hostname))) {
+    if (
+      !secure &&
+      (origin !== this.localTestOrigin ||
+        !["127.0.0.1", "[::1]"].includes(base.hostname))
+    ) {
       throw new TransportError("destination");
     }
-    if (!route.startsWith("/") || route.startsWith("//") || /[\\#\x00-\x20\x7f]/u.test(route)
-      || Object.keys(headers).some((name: string): boolean => /^(host|:authority|proxy-authorization)$/i.test(name))) {
+    if (
+      !route.startsWith("/") ||
+      route.startsWith("//") ||
+      /[\\#\x00-\x20\x7f]/u.test(route) ||
+      Object.keys(headers).some((name: string): boolean =>
+        /^(host|:authority|proxy-authorization)$/i.test(name),
+      )
+    ) {
       throw new TransportError("destination");
     }
     const url = new URL(route, base);
     if (url.origin !== origin) throw new TransportError("destination");
     try {
       const response = await axios.request<Buffer>({
-        url: url.href, method, headers, data: body ? Buffer.from(body) : undefined,
-        adapter: "http", proxy: false, responseType: "arraybuffer", maxRedirects: 0,
-        maxContentLength: limit, signal: AbortSignal.timeout(30_000), validateStatus: (): boolean => true,
+        url: url.href,
+        method,
+        headers,
+        data: body ? Buffer.from(body) : undefined,
+        adapter: "http",
+        proxy: false,
+        responseType: "arraybuffer",
+        maxRedirects: 0,
+        maxContentLength: limit,
+        signal: AbortSignal.timeout(30_000),
+        validateStatus: (): boolean => true,
       });
-      if (response.status >= 300 && response.status < 400) throw new TransportError("redirect");
-      return {status: response.status, headers: {}, body: response.data};
+      if (response.status >= 300 && response.status < 400)
+        throw new TransportError("redirect");
+      return { status: response.status, headers: {}, body: response.data };
     } catch (error: unknown) {
       if (error instanceof TransportError) throw error;
       if (axios.isAxiosError(error)) {
         if (error.code === "ERR_CANCELED") throw new TransportError("timeout");
-        if (error.message.includes("maxContentLength")) throw new TransportError("size");
+        if (error.message.includes("maxContentLength"))
+          throw new TransportError("size");
       }
       throw new TransportError("network");
     }

@@ -100,7 +100,7 @@ test("Markdown bibliography files do not become chapters",async (): Promise<void
   expect(toPublicationDocument(await store.read("paper")).chapters).toHaveLength(1);
 });
 
-test("remote removals delete chapter files through recovery and refuse unsaved edits",async (): Promise<void> => {
+test("remote removals trash chapter files and refuse unsaved edits",async (): Promise<void> => {
   const {base,store} = await paper();
   await fs.writeFile(join(base,"paper/chapters/1 Intro.md"),"Intro");
   await fs.writeFile(join(base,"paper/chapters/2 End.md"),"End");
@@ -116,8 +116,7 @@ test("remote removals delete chapter files through recovery and refuse unsaved e
   const updated = await store.apply("paper",project.revision,changes);
   expect(toPublicationDocument(updated).chapters).toHaveLength(1);
   await expect(fs.stat(join(base,"paper/chapters/2 End.md"))).rejects.toMatchObject({code:"ENOENT"});
-  const journals = await fs.readdir(join(base,"paper/.peerpedia-obsidian/recovery"));
-  expect(journals.length).toBeGreaterThan(0);
+  expect((await fs.readdir(join(base,".trash"))).length).toBeGreaterThan(0);
 });
 
 test("a single surviving root paper.md stays a chapter after a remote merge",async (): Promise<void> => {

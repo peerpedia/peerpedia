@@ -5,8 +5,7 @@ import { randomUUID } from "node:crypto";
 import type { DataAdapter, ListedFiles, TFile, TFolder, Vault } from "obsidian";
 import { VaultProjectStore as Store } from "../src/host/vault-store";
 import type { FileVault } from "../src/project/vault-files";
-import type { RemoteBinding } from "../src/remote/types";
-import type { WriteHost } from "../src/project/transaction";
+import type { WriteHost } from "../src/host/vault-store";
 
 /** Test implementation of the documented Vault API; production has no Node fallback. */
 export function testVault(base: string, configDir: string = ".obsidian"): FileVault {
@@ -60,9 +59,4 @@ export class VaultProjectStore extends Store {
       on: events.on?.bind(events), offref: events.offref?.bind(events),
     }), host);
   }
-  /** Fixtures seed binding versions through the same commit used by real imports and merges. */
-  async saveBinding(root: string, binding: RemoteBinding, expectedDigest: string | null): Promise<void> {
-    await this.apply(root, (await this.read(root)).revision, [], {binding, expectedDigest});
-  }
-
 }

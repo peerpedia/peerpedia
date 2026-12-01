@@ -1,33 +1,47 @@
-/* Plugin chrome follows the native workspace; article and syntax rules come from @peerpedia/theme. */
-
-.peerpedia-modal-wide { width:min(820px,92vw); }
-.peerpedia-paper-form { padding:4px 0 0; line-height:1.6; }
-.peerpedia-paper-form p { font-size:var(--font-ui-small); overflow-wrap:anywhere; }
-.peerpedia-paper-form p:empty { display:none; }
-.peerpedia-paper-form label { display:grid; gap:7px; margin-block:16px; font-size:var(--font-ui-small); font-weight:500; }
-.peerpedia-paper-form input:not([type=checkbox]),.peerpedia-paper-form select,.peerpedia-paper-form textarea { width:100%; font-weight:400; font-size:var(--font-ui-small); }
-.peerpedia-paper-form label:has(input[type=checkbox]) { display:flex; flex-direction:row-reverse; align-items:center; justify-content:flex-end; gap:9px; }
-.peerpedia-paper-form textarea { min-height:6em; padding:10px; resize:vertical; }
-.peerpedia-paper-form pre { font-family:var(--font-monospace); font-size:var(--font-ui-smaller); background:var(--background-secondary); border-radius:var(--radius-s); padding:12px; max-height:18rem; overflow:auto; white-space:pre-wrap; }
-.peerpedia-paper-form details { border-top:1px solid var(--background-modifier-border); padding:13px 0; }
-.peerpedia-form-footer { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap; border-top:1px solid var(--background-modifier-border); margin-top:24px; padding:16px 0 0; }
-.peerpedia-form-footer .mod-cta { order:1; }
-.peerpedia-form-footer { position:sticky; bottom:0; background:var(--modal-background,var(--background-primary)); padding-bottom:4px; z-index:1; }
-.peerpedia-paper-form [role=alert]:not(:empty) { padding:10px 12px; border-left:2px solid var(--text-error); background:var(--background-secondary); color:var(--text-normal); }
-.peerpedia-paper-form>button { margin:8px 8px 4px 0; }
-.peerpedia-preview { display:flex; flex-direction:column; padding:0; overflow:hidden; }
-.peerpedia-preview-state { display:flex; gap:8px; justify-content:space-between; padding:7px 14px; min-height:28px; font-size:10px; line-height:1.5; color:var(--text-muted); }
-.peerpedia-preview iframe { flex:1; min-height:0; width:100%; border:0; background:white; }
-/* Neutralize the host's single-color math fallback only inside enabled source editors. */
-.peerpedia-writing .cm-content { font-family:var(--font-monospace); }
-.theme-dark .peerpedia-writing {
-  --pp-bm-faint:var(--text-faint); --pp-hl-command:var(--color-cyan); --pp-hl-command-mark:var(--color-green);
-  --pp-hl-reference:var(--color-purple); --pp-hl-structure:var(--color-yellow); --pp-hl-string:var(--text-muted);
-  --pp-accent:var(--color-green);
+.peerpedia-modal-wide {
+  width: min(900px, 94vw);
 }
-
-/* Obsidian's older StreamLanguage emits cm-* names for BananaMark's TeX tokens. */
-.peerpedia-writing .cm-command { color:var(--bm-hl-command); }
-.peerpedia-writing .cm-bracket,.peerpedia-writing .cm-delimiter { color:var(--bm-hl-command-mark); }
-.peerpedia-writing .cm-environment { color:var(--bm-hl-structure); }
-.peerpedia-writing .cm-variable { color:var(--text-normal); }
+.peerpedia-paper-form label {
+  display: grid;
+  gap: 8px;
+  margin-block: 16px;
+}
+.peerpedia-paper-form textarea {
+  width: 100%;
+  min-height: 16em;
+  font-family: var(--font-monospace);
+}
+.peerpedia-form-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.peerpedia-paper-form [role="alert"] {
+  color: var(--text-error);
+}
+.peerpedia-preview {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+.peerpedia-preview iframe {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+}
+.peerpedia-preview-state {
+  padding: 8px;
+  color: var(--text-muted);
+}
+.peerpedia-writing .cm-command {
+  color: var(--bm-hl-command);
+}
+.peerpedia-writing .cm-bracket,
+.peerpedia-writing .cm-delimiter {
+  color: var(--bm-hl-command-mark);
+}
+.peerpedia-writing .cm-environment {
+  color: var(--bm-hl-structure);
+}

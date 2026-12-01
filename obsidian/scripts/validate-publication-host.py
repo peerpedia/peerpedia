@@ -30,6 +30,7 @@ token = "synthetic-host-only-593c83"
 username = "isolated-writer"
 proposal_owner = username
 proposal_status = "pending"
+accepted: dict[str, Any] | None = None
 
 
 def digest(source: str) -> str:
@@ -104,7 +105,7 @@ class Handler(BaseHTTPRequestHandler):
         elif self.path == "/api/v1/categories/":
             self.reply(dict(categories=[dict(code="math.AG", name="Algebraic Geometry")]))
         elif self.path == f"/api/v1/papers/{raw['manifest']['paper_id']}/" and commits:
-            current = next(iter(commits.values()))[1]
+            current = accepted or next(iter(commits.values()))[1]
             self.reply(
                 dict(
                     paper_id=current["manifest"]["paper_id"],
@@ -307,7 +308,7 @@ with tempfile.TemporaryDirectory(prefix="r5-host-") as tmp:
         page.evaluate("app.plugins.enablePluginAndSave('peerpedia')")
         base["open_source"](page, base["PROJECT"] + "/intro.md")
         assert page.locator(".peerpedia-project-panel").count() == 0
-        assert page.evaluate("!!app.commands.commands['peerpedia:submit-paper']")
+        page.wait_for_function("!!app.commands.commands['peerpedia:submit-paper']")
         assert not requests
         command(page, "connect-account")
         form = modal(context, "Connect Peerpedia")
@@ -365,290 +366,53 @@ with tempfile.TemporaryDirectory(prefix="r5-host-") as tmp:
         print("PASS themed preview fraction and tagged diagram", geometry, flush=True)
         base["open_source"](page, base["PROJECT"] + "/intro.md")
         command(page, "submit-paper")
-        form = modal(context, "Publish a version")
+        form = modal(context, "Publish or update paper")
         form.get_by_label("Explanation").fill("Host confirmation")
         form.get_by_label("AI assisted").check()
-        confirm = form.get_by_role("button", name="Confirm submission", exact=True)
-        confirm.or_(form.get_by_role("alert")).wait_for(timeout=50_000)
-        assert confirm.is_visible(), form.inner_text()
-        assert form.locator("iframe").count() == 0
-        assert "Original text" in (form.locator("pre").text_content() or ""), form.locator("pre").text_content()
-        manuscript = vault / base["PROJECT"] / "intro.md"
-
-        def edit(body: str) -> None:
-            page.evaluate(
-                "/** @param {string} s @returns {void} */ s => window.sourceLeaf.view.editor.setValue(s)",
-                body,
-            )
-            for _ in range(120):
-                if manuscript.read_text() == body:
-                    return
-                time.sleep(0.1)
-            raise AssertionError("autosave")
-
-        edit("# Intro\n\nConfirmed host edit")
-        assert "Original text" in (form.locator("pre").text_content() or ""), form.locator("pre").text_content()
-        confirm.click()
-        form.get_by_text("The manuscript changed.", exact=False).wait_for()
-        assert not posts
-        form.get_by_role("button", name="Reload manuscript", exact=True).click()
-        confirm.wait_for()
-        assert "Confirmed host edit" in (form.locator("pre").text_content() or ""), form.locator("pre").text_content()
-        form.page.screenshot(path=str(evidence / "confirm.png"))
-        confirm.click()
-        form.get_by_role("alert").wait_for()
+        form.get_by_role("button", name="Review frozen submission").click()
+        frozen = form.get_by_label("Frozen source").input_value()
+        assert "Original text" in frozen
+        form.get_by_role("button", name="Confirm submission", exact=True).click()
+        form.get_by_role("alert").filter(has_text="Unable to connect").wait_for()
         assert len(posts) == 1 and len(commits) == 1
-        first = json.loads(posts[0][1])
-        assert "Confirmed host edit" in first["markdown"] and first["ai_assisted"]
-        form.page.keyboard.press("Escape")
-        edit("# Intro\n\nUnsubmitted later edit")
-        command(page, "submit-paper")
-        form = modal(context, "Publish a version")
-        form.get_by_role("button", name="Retry saved submission").wait_for()
-        assert "Unsubmitted later edit" not in form.inner_text()
-        form.page.screenshot(path=str(evidence / "retry.png"))
-        form.get_by_role("button", name="Retry saved submission").click()
-        form.get_by_text("The site confirmed your submission.", exact=False).wait_for()
-        assert (
-            len(commits) == 1
-            and len(posts) == 2
-            and posts[0] == posts[1]
-            and "Unsubmitted later edit" in manuscript.read_text()
-        )
-        state = manuscript.parent / ".peerpedia-obsidian"
-        record = json.loads((state / "binding.json").read_text())["binding"]
-        assert (
-            record["origin"] == origin
-            and record["acceptedBase"]["hash"] == receipt(first, 1)["hash"]
-        )
-        assert not (state / "submit-pending.json").exists()
-        assert all(token.encode() not in f.read_bytes() for f in state.rglob("*") if f.is_file())
-        assert not chrome and page.evaluate(
-            "window.pluginNodeRequests === 0 && window.blockedSiteAttempts === 0"
-        )
-        print(
-            "PASS Obsidian submit + changed revision requires a second confirmation; 2 identical POSTs, 1 snapshot; native later edit retained"
-        )
-        print(
-            "GET",
-            requests,
-            "POST digest",
-            digest(posts[0][1].decode()),
-            "render starts",
-            page.evaluate("window.packageRendererStarts"),
-        )
-        form.page.keyboard.press("Escape")
-        retained_edit = manuscript.read_text()
-
-        edit(retained_edit)
-        for intent in ("Create a new proposal", "Add a snapshot to the open proposal"):
-            command(page, "submit-paper")
-            form = modal(context, "Publish a version")
-            select = form.get_by_label("Submission type")
-            select.wait_for()
-            assert select.locator("option:checked").inner_text() == intent
-            if intent == "Create a new proposal":
-                post_count = len(posts)
-                form.get_by_role("button", name="Confirm submission").click()
-                form.get_by_role("alert").filter(has_text="Enter an explanation").wait_for()
-                assert len(posts) == post_count
-            form.get_by_label("Explanation").fill(intent)
-            confirm = form.get_by_role("button", name="Confirm submission", exact=True)
-            confirm.wait_for()
-            text = form.text_content() or ""
-            assert token not in text and not any(key in text for key, _ in posts)
-            assert not any(
-                field in text for field in ("payloadJson", "base_hash", "expected_head", "paper_id")
-            )
-            if intent == "Create a new proposal":
-                confirm.click()
-                form.get_by_text("The site confirmed your submission.", exact=False).wait_for()
-                form.page.keyboard.press("Escape")
-                edit("# Intro\n\nUpdated chapter for the proposal.")
-                continue
-            diff = form.get_by_text("Changes from the previous version", exact=True).locator("..")
-            diff.locator("summary").first.click()
-            assert diff.locator(".cm-mergeView .cm-editor").count() == 2
-            before_after = diff.inner_text()
-            assert (
-                "Unsubmitted later edit" in before_after
-                and "Updated chapter for the proposal." in before_after
-            )
-            form.page.screenshot(path=str(evidence / "append-review.png"))
-            expected_head = list(commits.values())[-1][1]["hash"]
-            assert '"markdown":' not in before_after and expected_head not in text, (
-                "Review shows raw chapter JSON or a full predecessor hash"
-            )
-            assert (
-                form.get_by_role("link", name="Open proposal on Peerpedia").get_attribute("href")
-                == origin + "/prs/" + str(UUID(int=99)) + "/"
-            )
-            assert token not in text and "Confirmed host edit" not in before_after
-            confirm.click()
-            form.get_by_text("The site confirmed your submission.", exact=False).wait_for()
-            assert json.loads(posts[-1][1])["expected_head"] == expected_head
-            assert list(commits.values())[-1][1]["pull_request"]["snapshot"] == 2
-            print(
-                "PASS human-readable chapter changes and proposal snapshot; exact predecessor sent only with confirmed append"
-            )
-        form.page.keyboard.press("Escape")
-        for proposal_owner, proposal_status, reason in [
-            ("different-writer", "pending", "pending · different-writer"),
-            (username, "withdrawn", "Linked proposal: withdrawn"),
-        ]:
-            command(page, "submit-paper")
-            form = modal(context, "Publish a version")
-            form.get_by_text(reason, exact=False).wait_for()
-            assert (
-                form.get_by_label("Submission type").locator("option:checked").inner_text()
-                == "Create a new proposal"
-            )
-            form.page.screenshot(path=evidence / ("proposal-" + proposal_status + ".png"))
-            form.page.keyboard.press("Escape")
-        print("PASS closed and other-owned proposal explanations")
-        proposal_owner, proposal_status = username, "pending"
-        old = list(commits.values())[1][1]
-        request_count = len(requests)
-        command(page, "import-paper")
-        form = modal(context, "Import paper from Peerpedia")
-        form.get_by_label("Site URL").fill(origin)
-        form.get_by_label("Paper, snapshot, or version reading link").fill(
-            origin + "/submissions/" + old["manifest"]["submission_id"] + "/"
-        )
-        form.get_by_label("New folder in the vault", exact=False).fill("Historical")
-        assert len(requests) == request_count
-        form.get_by_role("button", name="Import paper", exact=True).click()
+        form.get_by_role("button", name="Confirm submission", exact=True).click()
         form.wait_for(state="hidden")
-        history = vault / "Historical/.peerpedia-obsidian"
-        saved = json.loads((history / "binding.json").read_text())["binding"]
-        assert saved["workingBase"]["hash"] == old["hash"] and saved["activePr"] is None
-        assert (
-            saved["proposalSource"]["id"] == old["pull_request"]["id"]
-            and saved["proposalSource"]["number"] == 1
-        )
-        command(page, "remote-versions")
-        remote = modal(context, "Versions and remote changes")
-        remote.get_by_role("button", name="Check remote version").click()
-        remote.get_by_text("Linked proposal: pending", exact=False).wait_for()
-        remote.get_by_text("Last checked accepted version:", exact=False).wait_for()
-        tip = json.loads((history / "binding.json").read_text())
-        assert tip["binding"] == saved
-        assert len(requests) == request_count + 4
-        page.screenshot(path=evidence / "historical-proposal.png")
-        print(
-            "PASS historical import retained snapshot 1; manual check observed snapshot 2 without rewriting the local binding"
-        )
-        remote.page.keyboard.press("Escape")
-        page.bring_to_front()
-        base["open_source"](page, "Historical/chapters/intro.md")
-        page.evaluate("""/** @returns {void} */ () => {
-            const editor = window.sourceLeaf.view.editor;
-            editor.setValue("# Native completion\\n\\n:::");
-            editor.setCursor(editor.offsetToPos(editor.getValue().length));
-            editor.focus();
-        }""")
-        page.keyboard.press("Control+Space")
-        for _ in range(100):
-            choices = [
-                tab.locator(".cm-tooltip-autocomplete").get_by_text("::: theorem", exact=True)
-                for tab in context.pages
-                if tab.locator(".cm-tooltip-autocomplete").get_by_text("::: theorem", exact=True).is_visible()
-            ]
-            if choices:
-                break
-            time.sleep(0.1)
-        assert choices, [
-            (tab.url, tab.locator("body").inner_text()[-500:]) for tab in context.pages
-        ]
-        suggestion = choices[0]
-        suggestion.page.screenshot(path=evidence / "native-completion.png")
-        suggestion.page.wait_for_timeout(100)
-        suggestion.click()
-        assert page.evaluate("sourceLeaf.view.editor.getValue().endsWith('::: theorem')")
-        page.keyboard.press("Meta+z")
-        assert page.evaluate("sourceLeaf.view.editor.getValue().endsWith(':::')")
-        assert len(requests) == request_count + 4
-        print(
-            "PASS native source-mode theorem completion, acceptance and one-step undo without a site request"
-        )
-        for marked, label, expected in [
-            ("$\\fr▮$", "\\frac", "$\\frac{}{}$"),
-            ("$$\n\\begin{ali▮}\nx\n\\end{ali}\n$$", "\\begin{aligned}",
-             "$$\n\\begin{aligned}\nx\n\\end{aligned}\n$$"),
-            ("# Native {@native}\n\nSee @nat▮", "native", "# Native {@native}\n\nSee @native"),
-        ]:
-            text = marked.replace("▮", "")
-            page.evaluate("""/** @param {{text:string, offset:number}} input @returns {void} */ (input) => {
-                const editor = window.sourceLeaf.view.editor;
-                editor.setValue(input.text);
-                editor.setCursor(editor.offsetToPos(input.offset));
-                editor.focus();
-            }""", {"text": text, "offset": marked.index("▮")})
-            page.keyboard.press("Control+Space")
-            for _ in range(100):
-                choices = [tab.locator(".cm-tooltip-autocomplete").get_by_text(label, exact=True) for tab in context.pages
-                           if tab.locator(".cm-tooltip-autocomplete").get_by_text(label, exact=True).is_visible()]
-                if choices:
-                    break
-                time.sleep(0.1)
-            assert choices, label
-            choices[0].page.wait_for_timeout(100)
-            choices[0].click()
-            actual = page.evaluate("sourceLeaf.view.editor.getValue()")
-            assert actual == expected, (label, expected, actual)
-            page.keyboard.press("Meta+z")
-            assert page.evaluate("sourceLeaf.view.editor.getValue()") == text
-        assert len(requests) == request_count + 4
-        print("PASS upstream formula, paired TeX rename and reference completion with native one-step undo")
-        base["open_source"](page, reserved_fixture.name + "/paper.md")
-        command(page, "open-references")
-        for _ in range(100):
-            notices = [
-                tab.get_by_text("Unsafe project path", exact=False)
-                for tab in context.pages
-                if tab.get_by_text("Unsafe project path", exact=False).is_visible()
-            ]
-            if notices:
-                break
-            time.sleep(0.05)
-        assert notices, [
-            (tab.url, tab.locator("body").inner_text()[-2000:]) for tab in context.pages
-        ]
-        assert not (reserved_fixture / "notes").exists()
-        page.screenshot(path=evidence / "reserved-member.png")
-        assert len(requests) == request_count + 4
-        print(
-            "PASS ordinary project open refused reserved membership using an absent synthetic path"
-        )
-        # Change the accepted remote on the synthetic server, then resolve through
-        # the production CodeMirror merge UI against a conflicting local draft.
-        payload = json.loads(next(iter(commits.values()))[0])
-        payload.update(paper_id=old["manifest"]["paper_id"], base_hash=old["hash"])
-        payload["chapters"] = deepcopy(old["chapters"])
-        local_text = payload["chapters"][0]["markdown"] + "\n\nLocal change"
-        payload["chapters"][0]["markdown"] += "\n\nRemote change"
+        assert len(posts) == 2 and posts[0] == posts[1] and len(commits) == 1
+        settings = json.loads((vault / base["PLUGIN"] / "data.json").read_text())
+        link = settings["links"][base["PROJECT"]]
+        assert set(link) == {"origin", "paperId", "acceptedId"}
+        assert token not in json.dumps(settings)
+        assert not (vault / base["PROJECT"] / ".peerpedia-obsidian").exists()
+        print("PASS frozen source, same-dialog idempotent retry and identifier-only association", flush=True)
+
+        command(page, "import-paper")
+        download = modal(context, "Download accepted paper")
+        download.get_by_label("Paper link").fill(origin + "/papers/" + link["paperId"] + "/")
+        download.get_by_label("New folder").fill("Downloaded")
+        download.get_by_role("button", name="Download", exact=True).click()
+        download.wait_for(state="hidden")
+        path = "Downloaded/chapters/Intro.md"
+        page.evaluate("""/** @param {string} path @returns {void} */ path => {
+            window.sourceLeaf = app.workspace.getLeavesOfType('markdown').find(/** @param {{view:{file?:{path:string}}}} leaf @returns {boolean} */ leaf => leaf.view.file?.path === path);
+        }""", path)
+        base["open_source"](page, path)
+        page.evaluate("""/** @param {string} path @returns {Promise<void>} */ async path => {
+            const file = app.vault.getFileByPath(path);
+            await app.vault.process(file, /** @returns {string} */ () => '# Intro\\n\\nLocal change');
+        }""", path)
+        page.wait_for_function("sourceLeaf.view.editor.getValue().includes('Local change')")
+        payload = json.loads(posts[0][1])
+        payload["chapters"][0]["markdown"] = "# Intro\n\nRemote change"
         payload["markdown"] = "\n\n".join(chapter["markdown"] for chapter in payload["chapters"])
-        accepted = receipt(payload, 991)
-        accepted.update(status="accepted", pull_request=None)
-        first_key = next(iter(commits))
-        commits[first_key] = (commits[first_key][0], accepted)
-        base["open_source"](page, "Historical/chapters/intro.md")
-        page.evaluate("""/** @param {string} text @returns {void} */ text => sourceLeaf.view.editor.setValue(text)""", local_text)
-        page.wait_for_function("""/** @param {{path:string, text:string}} input @returns {boolean} */ input =>
-            require('node:fs').readFileSync(input.path,'utf8') === input.text""",
-            arg={"path":str(vault / "Historical/chapters/intro.md"), "text":local_text})
+        payload["base_hash"] = next(iter(commits.values()))[1]["hash"]
+        accepted = receipt(payload, 99)
+        commits["remote"] = (b"", accepted)
         command(page, "remote-versions")
-        versions = modal(context, "Versions and remote changes")
-        versions.get_by_role("button", name="Compare accepted version", exact=True).click()
-        versions.wait_for(state="hidden")
-        comparison = modal(context, "Compare accepted version")
+        comparison = modal(context, "Merge accepted version")
         merge = comparison.locator(".cm-mergeView")
-        merge.wait_for()
-        editable = merge.locator('.cm-content[contenteditable="true"]')
-        (evidence / 'merge-dom.html').write_text(merge.inner_html())
-        comparison.page.screenshot(path=evidence / 'merge-editor.png')
-        editable.filter(has_text="Local change").wait_for()
-        # The native full-document diff can split conflict markers into multiple chunks.
+        editable = merge.locator(".cm-content[contenteditable=true]")
+        comparison.page.screenshot(path=evidence / "merge-before.png")
+        editable.filter(has_text="<<<<<<<").wait_for()
         comparison.get_by_role("button", name="Confirm merge", exact=True).click()
         comparison.get_by_role("alert").filter(has_text="Resolve all conflicts").wait_for()
         arrows = comparison.get_by_role("button", name="Revert this chunk", exact=True)
@@ -657,35 +421,16 @@ with tempfile.TemporaryDirectory(prefix="r5-host-") as tmp:
         editable.click()
         comparison.page.keyboard.press("Meta+z")
         editable.filter(has_text="Local change").wait_for()
-        # Chunk buttons are laid out in animation frames, including after undo.
-        settle = """/** @param {Element} element @returns {Promise<void>} */ async element => {
-            for (let frame = 0; frame < 2; frame++) await new Promise(
-                /** @param {(value?:void)=>void} done @returns {void} */ done => {
-                    element.ownerDocument.defaultView.requestAnimationFrame(/** @returns {void} */ () => done());
-                });
-        }"""
-        merge.evaluate(settle)
         for _ in range(10):
-            count = arrows.count()
-            if not count:
+            comparison.page.wait_for_timeout(100)
+            if not arrows.count():
                 break
             arrows.first.click()
-            merge.evaluate(settle)
-        assert arrows.count() == 0
-        assert "Local change" not in editable.inner_text()
         assert "<<<<<<<" not in editable.inner_text()
-        editable.filter(has_text="Remote change").wait_for()
-        comparison.page.screenshot(path=evidence / "package-merge.png")
+        comparison.page.screenshot(path=evidence / "merge.png")
         comparison.get_by_role("button", name="Confirm merge", exact=True).click()
         comparison.wait_for(state="hidden")
-        expected = payload["chapters"][0]["markdown"]
-        page.wait_for_function("""/** @param {{path:string, text:string}} input @returns {boolean} */ input =>
-            require('node:fs').readFileSync(input.path,'utf8') === input.text""",
-            arg={"path":str(vault / "Historical/chapters/intro.md"), "text":expected})
-        assert page.evaluate("sourceLeaf.view.editor.getValue()") == expected
-        print("PASS upstream diff view: adopt remote hunk, native undo, confirmed merge and editor cleanup")
-        assert not chrome and page.evaluate(
-            "window.pluginNodeRequests === 0 && window.blockedSiteAttempts === 0"
-        )
-        print("PASS zero guarded Chromium, unexpected Node HTTP or off-origin HTTPS attempts")
+        assert (vault / path).read_text() == "# Intro\n\nRemote change"
+        print("PASS real CodeMirror conflict review, adoption, undo and confirmed native merge", flush=True)
+        assert not chrome and page.evaluate("window.pluginNodeRequests === 0 && window.blockedSiteAttempts === 0")
     server.shutdown()

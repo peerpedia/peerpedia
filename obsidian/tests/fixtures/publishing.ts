@@ -11,9 +11,7 @@ export const details = {explanation:"历史版本",aiAssisted:false};
 export const snapshot = verifySnapshot(raw);
 export const account: AccountInfo = {username:"fixture-author",agreement:{url:origin+"/agreement/",accepted:true,version:"1"},
   expiresAt:"2099-01-01T00:00:00Z",scopes:["publish","propose"]};
-export const binding: RemoteBinding = {schemaVersion:2,paperId:snapshot.paperId,origin,acceptedBase:snapshot,workingBase:snapshot,lastSubmitted:null,
-  activePr:{id:"00000000-0000-0000-0000-0000000000ac",status:"pending",owner:account.username,
-    hash:snapshot.hash,submissionId:snapshot.submissionId}};
+export const binding: RemoteBinding = {paperId:snapshot.paperId,origin,acceptedBase:snapshot};
 const files = importChanges(snapshot).map((c: FileChange): SourceFile =>
   ({path:c.path,text:c.afterText!,digest:sourceDigest(Buffer.from(c.afterText!))}));
 export const project: ProjectSnapshot = {root,files,revision:projectRevision(files),config:discoverChapters(parsePaperConfig(files.find((f: SourceFile): boolean => f.path==="paper.json")!.text),files.map((file: SourceFile): string => file.path))};

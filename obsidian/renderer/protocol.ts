@@ -7,7 +7,10 @@ export interface RenderRequest {
   document: PublicationDocument;
 }
 
-export type RenderPage = Pick<RenderedDocument["pages"][number], "id" | "title" | "html">;
+export type RenderPage = Pick<
+  RenderedDocument["pages"][number],
+  "id" | "title" | "html"
+>;
 
 export interface RenderSuccess extends Pick<RenderRequest, "id" | "revision"> {
   pages: readonly RenderPage[];
@@ -23,6 +26,9 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
-export function failure(request: Pick<RenderRequest, "id" | "revision">, message: string): RenderFailure {
+export function failure(
+  request: Pick<RenderRequest, "id" | "revision">,
+  message: string,
+): RenderFailure {
   return { id: request.id, revision: request.revision, error: { message } };
 }

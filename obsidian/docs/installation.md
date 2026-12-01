@@ -2,6 +2,8 @@
 
 Requires Obsidian Desktop 1.15.1 or newer on an Apple silicon Mac. Writing and preview work offline; Node.js, Python and TeX are not required at runtime.
 
+The minimal-client rewrite has not been published. Local verification packages are test artifacts.
+
 ## Official directory
 
 Open [Peerpedia in the official directory](https://community.obsidian.md/plugins/peerpedia), choose **Add to Obsidian**, then **Install** and **Enable**. Alternatively, search for **Peerpedia** in **Settings → Community plugins → Browse**. Use the same settings page to check for updates.
@@ -16,7 +18,7 @@ Download [Peerpedia 0.1.4 for Apple silicon Macs](https://github.com/peerpedia/p
 
 1. Extract the archive. The `peerpedia` folder contains exactly `main.js`, `manifest.json` and `styles.css`. To build from source instead, use the commands below.
 2. Open your vault folder. In Finder, press **⌘⇧.** to show hidden folders and locate `.obsidian/plugins/` (or your custom configuration directory).
-3. If Peerpedia is already installed, disable it and back up its plugin and paper folders, including `data.json` and hidden `.peerpedia-obsidian/` state. The 0.1.4 does not migrate previous state layouts; finish pending work in the old version before changing versions.
+3. If Peerpedia is already installed, disable it and back up its plugin and paper folders, including `data.json` and hidden `.peerpedia-obsidian/` state. This unpublished rewrite does not migrate previous state layouts; finish pending work in the old version before changing versions.
 4. Place the three new files in `plugins/peerpedia/`. Old `native/` and `renderer/` directories are not used by the 0.1.4. Keep your backup for rollback; reconnect the account and re-import remote papers into new folders when adopting the current state layout.
 5. Enable community plugins and **Peerpedia**. Open a manuscript and run **Peerpedia: Open paper preview** from **⌘P**. See [Usage](usage.md) for project creation, import and publication.
 
@@ -26,7 +28,7 @@ The 0.1.4 stores a native secret name in `data.json`, never a token. Use **Conne
 
 Use **Disconnect** to unlink the account. Manage or delete the saved token through Obsidian’s secret storage, or revoke it on Peerpedia.
 
-Disable the plugin before replacing its files. For rollback, restore the previous plugin folder and settings from your backup. Your manuscripts, bibliography, binding and recovery records remain in the vault; keep them together. Removing the plugin does not retract published content. Resolve any pending submission before changing versions.
+Disable the plugin before replacing its files. For rollback, restore the previous plugin folder and settings from your backup. Your manuscripts and bibliography remain in the vault; folder associations are in plugin data. Removing the plugin does not retract published content. Resolve any pending submission before changing versions.
 
 ## Build
 
@@ -59,8 +61,6 @@ python3.12 -m venv .test-tools/obsidian-ci
 .test-tools/obsidian-ci/bin/pip install -r requirements.lock -r requirements-browser.txt pgserver==0.1.4
 .test-tools/obsidian-ci/bin/python obsidian/scripts/validate-offline-host.py /Applications/Obsidian.app /absolute/path/to/new-output/peerpedia obsidian/tests/fixtures/render-paper.json /absolute/path/to/offline-evidence
 .test-tools/obsidian-ci/bin/python obsidian/scripts/validate-publication-host.py /Applications/Obsidian.app /absolute/path/to/new-output/peerpedia /absolute/path/to/publication-evidence
-.test-tools/obsidian-ci/bin/python obsidian/scripts/validate-writing-host.py /Applications/Obsidian.app /absolute/path/to/new-output/peerpedia /absolute/path/to/writing-evidence
-.test-tools/obsidian-ci/bin/python obsidian/scripts/validate-native-conflicts.py /Applications/Obsidian.app /absolute/path/to/new-output/peerpedia obsidian/tests/fixtures/render-paper.json /absolute/path/to/recovery-evidence
 PEERPEDIA_TEST_PYTHON="$PWD/.test-tools/obsidian-ci/bin/python" npm run test:django --prefix obsidian
 ```
 

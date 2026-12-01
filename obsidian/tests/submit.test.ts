@@ -1,23 +1,16 @@
 import { localDocument } from "../src/remote/import";
 import { expect, test } from "vitest";
-import { prepareSubmission, defaultIntent } from "../src/remote/submit";
+import { prepareSubmission } from "../src/remote/submit";
 import { project, binding, account, origin, details } from "./fixtures/publishing";
 import { rehash, receipt, type Receipt } from "./fixtures/publishing";
 import { verifyReceipt } from "../src/remote/submit";
 import { sourceDigest } from "../src/project/store";
 import { type ProjectSnapshot } from "../src/project/types";
 
-test("freezes initial origin and null base; only an owned open proposal defaults to append", (): void => {
-  const request = prepareSubmission(project,null,account,"publish",details);
-  expect(request.origin).toBe(origin);
-  expect(JSON.parse(request.payloadJson)).toMatchObject({paper_id:null,base_hash:null,ai_assisted:false,chapters:localDocument(binding.workingBase).chapters});
-  expect((): unknown => prepareSubmission(project,null,account,"publish",details,"https://wrong.invalid")).toThrow();
-  expect(defaultIntent(binding,account.username)).toBe("append-pr");
-  expect(defaultIntent(binding,"other")).toBe("new-pr");
-  expect(defaultIntent({...binding,activePr:{...binding.activePr!,status:"withdrawn"}},account.username)).toBe("new-pr");
-  expect(JSON.parse(prepareSubmission(project,binding,account,"append-pr",details).payloadJson)).toMatchObject({
-    paper_id:binding.paperId,base_hash:binding.acceptedBase.hash,pull_request_id:binding.activePr!.id,expected_head:binding.activePr!.hash});
-  expect(JSON.parse(prepareSubmission(project,binding,account,"new-pr",details).payloadJson)).not.toHaveProperty("expected_head");
+test("updates create a new proposal against the accepted base", (): void => {
+  const request = prepareSubmission(project,binding,account,"new-pr",details);
+  expect(JSON.parse(request.payloadJson)).toMatchObject({paper_id:binding.paperId,base_hash:binding.acceptedBase.hash});
+  expect(JSON.parse(request.payloadJson)).not.toHaveProperty("pull_request_id");
 });
 
 test("selected loopback and site agreement, token scopes, metadata normalization", ():void => {
@@ -31,17 +24,16 @@ test("selected loopback and site agreement, token scopes, metadata normalization
   expect((): unknown => prepareSubmission(project,null,{...remote,agreement:{...remote.agreement,accepted:false}},"publish",details)).toThrow(/website/);
 });
 test("self-consistent snapshots with different submitted content, identity, AI flag or proposal are refused", ():void => {
-  const request = prepareSubmission(project,binding,account,"append-pr",details);
-  const valid = receipt(binding.acceptedBase.hash,binding.activePr!.id,2);
-  const head = {...binding.activePr!,number:1};
-  expect(verifyReceipt(request,valid,head).snapshot.hash).toBe(valid.hash);
+  const request = prepareSubmission(project,binding,account,"new-pr",details);
+  const valid = receipt(binding.acceptedBase.hash,"00000000-0000-0000-0000-0000000000ac",1);
+  expect(verifyReceipt(request,valid).snapshot.hash).toBe(valid.hash);
   const mutations:((row:Receipt)=>void)[] = [
     (row:Receipt):void => { row.manifest.title+="!"; },(row:Receipt):void => { row.manifest.authors+="!"; },
     (row:Receipt):void => { row.manifest.abstract+="!"; },(row:Receipt):void => { row.manifest.explanation+="!"; },
     (row:Receipt):void => { row.manifest.primary_category="cs.CL"; },(row:Receipt):void => { row.manifest.secondary_categories=[]; },
     (row:Receipt):void => { row.manifest.license="different"; },(row:Receipt):void => { row.manifest.paper_id=row.manifest.submission_id; },
     (row:Receipt):void => { row.manifest.base_hash=null; },(row:Receipt):void => { row.manifest.contributor_name="other"; },
-    (row:Receipt):void => { row.pull_request!.id=row.manifest.paper_id; },(row:Receipt):void => { row.pull_request!.snapshot=1; },
+    (row:Receipt):void => { row.pull_request!.id="invalid"; },(row:Receipt):void => { row.pull_request!.snapshot=2; },
     (row:Receipt):void => { row.ai_assisted=true; },(row:Receipt):void => {
       row.bibliography+="!"; row.manifest.bibliography_sha256=sourceDigest(Buffer.from(row.bibliography)); },
     (row:Receipt):void => {
@@ -51,19 +43,12 @@ test("self-consistent snapshots with different submitted content, identity, AI f
   for (const mutate of mutations) {
     const row = structuredClone(valid);
     mutate(row);
-    expect(():unknown => verifyReceipt(request,rehash(row),head)).toThrow();
+    expect(():unknown => verifyReceipt(request,rehash(row))).toThrow();
   }
 });
 
-test("append receipts must be the exact successor of the reviewed ordinal", ():void => {
-  const request = prepareSubmission(project,binding,account,"append-pr",details);
-  const head = {...binding.activePr!,number:7};
-  expect(verifyReceipt(request,receipt(binding.acceptedBase.hash,head.id,8),head).proposal?.number).toBe(8);
-  expect(():unknown=>verifyReceipt(request,receipt(binding.acceptedBase.hash,head.id,999),head)).toThrow();
-});
-
 test("fresh submissions name required local metadata and a blank proposal explanation", (): void => {
-  for (const [field,label] of [["title","title"],["authors","authors"],["abstract","abstract"],["primary_category","primary subject"],["license","license"]]) {
+  for (const [field,label] of [["title","title"],["authors","authors"],["abstract","abstract"],["primary_category","primary_category"],["license","license"]]) {
     const draft = {...project,config:{...project.config,[field]:""}};
     expect((): unknown => prepareSubmission(draft,null,account,"publish",details)).toThrow(new RegExp(label,"i"));
   }

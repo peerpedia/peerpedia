@@ -61,7 +61,7 @@ test("resolves accepted paper and exact snapshot endpoints by UUID and public ID
   const api = new PeerpediaApi(origin, transport);
   expect(transport.routes).toEqual([]);
   for (const id of [paper, v4.paper_identifier]) expect((await api.current(id)).paperId).toBe(paper);
-  for (const id of [submission, v4.snapshot_identifier]) expect((await api.proposalSnapshot(id)).snapshot.submissionId).toBe(submission);
+  for (const id of [submission, v4.snapshot_identifier]) expect((await api.snapshot(id)).submissionId).toBe(submission);
   expect(transport.routes).toEqual([`/api/v1/papers/${paper}/`, `/api/v1/papers/${v4.paper_identifier}/`,
     `/api/v1/submissions/${submission}/`, `/api/v1/submissions/${v4.snapshot_identifier}/`]);
   expect(transport.authorization).toEqual([undefined, undefined, undefined, undefined]);
@@ -74,24 +74,9 @@ test("rejects a different resolved identity, mismatched wrapper and nonaccepted 
   const api = new PeerpediaApi(origin, transport);
   for (const target of [submission, v4.snapshot_identifier, v4.paper_identifier, paper, paper])
     await expect(api.current(target)).rejects.toThrow(ProtocolError);
-  for (const target of [paper, v4.paper_identifier]) await expect(api.proposalSnapshot(target)).rejects.toThrow(ProtocolError);
-  await expect(api.proposalSnapshot("../me")).rejects.toThrow();
+  for (const target of [paper, v4.paper_identifier]) await expect(api.snapshot(target)).rejects.toThrow(ProtocolError);
+  await expect(api.snapshot("../me")).rejects.toThrow();
   expect(transport.routes).toHaveLength(7);
-});
-
-test("projects only PR head fields and follows numeric forward offsets on the same paper", async (): Promise<void> => {
-  const head = {id: submission, head_id: submission, head_hash: v4.hash, contributor: "author", status: "pending",
-    explanation: "not needed for sync", url: "/ignored/"};
-  const page = {paper_id: paper, prs: [head], next: 100};
-  const api = (responses: unknown[]): PeerpediaApi => new PeerpediaApi(origin, new Responses(responses.map(json)));
-  const transport = new Responses([json(page), json({...page, prs: [{...head, id: paper, status: "withdrawn"}], next: null})]);
-  const resolved = await new PeerpediaApi(origin, transport).prs(paper);
-  expect(resolved).toEqual(["pending", "withdrawn"].map((status: string, index: number): object =>
-    ({id: index ? paper : submission, owner: "author", submissionId: submission, hash: v4.hash, status})));
-  expect(transport.routes).toEqual([`/api/v1/papers/${paper}/prs/`, `/api/v1/papers/${paper}/prs/?offset=100`]);
-  for (const bad of [{...page, next: 0}, {...page, next: "https://other/"}, {...page, paper_id: submission},
-    {...page, prs: [{...head, status: "superseded"}]}]) await expect(api([bad]).prs(paper)).rejects.toThrow(ProtocolError);
-  await expect(api([page, page]).prs(paper)).rejects.toThrow(ProtocolError);
 });
 
 test("reads the account and sends credentials only with that request", async (): Promise<void> => {
@@ -110,10 +95,10 @@ test("separates network and HTTP failures from malformed UTF-8 and invalid JSON"
     {...json({}), body: Buffer.from([0x22, 0xc3, 0x28, 0x22])}, {...json({}), body: Buffer.from("{")},
     {...json({}), body: Buffer.from(encoded.replace('"contributor_id":7', '"contributor_id":9007199254740992'))}]);
   const api = new PeerpediaApi(origin, transport);
-  await expect(api.proposalSnapshot(submission)).rejects.toBe(network);
-  await expect(api.proposalSnapshot(submission)).rejects.toThrow(HttpStatusError);
+  await expect(api.snapshot(submission)).rejects.toBe(network);
+  await expect(api.snapshot(submission)).rejects.toThrow(HttpStatusError);
   for (let attempt = 0; attempt < 2; attempt++)
-    await expect(api.proposalSnapshot(v4.manifest.submission_id)).rejects.toThrow(ProtocolError);
+    await expect(api.snapshot(v4.manifest.submission_id)).rejects.toThrow(ProtocolError);
 });
 
 test("validates current document format and preserves server source", (): void => {

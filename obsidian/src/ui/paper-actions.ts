@@ -1,110 +1,194 @@
 import { UserFacingError } from "../user-error";
-import type { LanguageWorker } from "../host/language-worker";
-import { openBibliography } from "./bibliography-panel";
-import { openTextFile } from "../host/source-navigation";
-import { vaultPath } from "../project/path-identity";
-import { MarkdownView, Modal, Notice, type App } from "obsidian";
+import { Notice, type App } from "obsidian";
 import type { VaultProjectStore } from "../host/vault-store";
 import { newPaper } from "../project/management";
-import type { ProjectSnapshot } from "../project/types";
+import type { ProjectSnapshot, SourceFile } from "../project/types";
 import { PeerpediaApi } from "../remote/api";
-import { checkRemote, type SubmissionController } from "../remote/controller";
-import type { MergeAxis } from "../remote/merge-compare";
-import type { RemoteCheck, Transport } from "../remote/types";
-import { errorMessage, revealRecovery } from "./conflict-modal";
-import { styleModal } from "./controls";
-import { ImportModal } from "./import-modal";
+import { importChanges, localDocument } from "../remote/import";
+import { parseRemoteLink } from "../remote/links";
+import {
+  linkTo,
+  loadBinding,
+  requireCurrent,
+  send,
+  type Link,
+} from "../remote/session";
+import { prepareSubmission } from "../remote/submit";
+import type { AccountIdentity, Transport } from "../remote/types";
+import { PaperForm, button } from "./paper-form";
 import { MergeView } from "./merge-view";
-import { button, PaperForm } from "./paper-form";
-import { SubmitModal } from "./submit-modal";
+import { DEFAULT_ORIGIN } from "../remote/account";
 
-export type PaperAction = "metadata" | "references" | "versions" | "submit" | "recovery";
-
-/** Commands capture a paper root; no persistent panel or second paper selection. */
 export class PaperActions {
-  constructor(private readonly app: App, private readonly store: VaultProjectStore,
-    private readonly origin: () => string,
-    private readonly transport: Transport, private readonly language: LanguageWorker, private readonly submissions: SubmissionController) {}
-
-  async run(root: string, action: PaperAction): Promise<void> {
-    if (action === "recovery") { await this.recovery(root); return; }
-    if (action === "submit") {
-      new SubmitModal(this.app, root, this.store, this.submissions).open();
-      return;
-    }
-    if (action === "versions") { await this.versions(root); return; }
-    if (action === "metadata") { await openTextFile(this.app, vaultPath(root, "paper.json")); return; }
-    await this.app.workspace.getActiveViewOfType(MarkdownView)?.save();
-    const project = await this.store.read(root);
-    await openBibliography({app: this.app, store: this.store, worker: this.language, project});
-  }
-
-  private async openCreated(project: ProjectSnapshot): Promise<void> {
-    const path = project.config.chapters?.[0]?.file ?? "paper.md";
-    await this.app.workspace.openLinkText(project.root ? project.root + "/" + path : path, "", true);
-  }
+  constructor(
+    private readonly app: App,
+    private readonly store: VaultProjectStore,
+    private readonly transport: Transport,
+    private readonly identity: () => AccountIdentity | null,
+    private readonly links: Record<string, Link>,
+    private readonly save: () => Promise<void>,
+  ) {}
 
   create(): void {
     const form = new PaperForm(this.app, "Create paper");
-    const folder = form.field("New folder in the vault (parent folder must exist)");
+    const folder = form.field("New folder");
     const title = form.field("Paper title");
-    const layout = form.contentEl.createEl("select", {attr:{"aria-label":"Manuscript layout"}});
-    layout.createEl("option", {text:"Single file",value:"single"});
-    layout.createEl("option", {text:"Multiple chapters",value:"chapters"});
     form.submit("Create", async (): Promise<void> => {
-      const project = await this.store.create(folder.value.trim(), newPaper(title.value.trim(), layout.value === "chapters"));
-      await this.openCreated(project);
+      const project = await this.store.create(
+        folder.value.trim(),
+        newPaper(title.value, false),
+      );
+      await this.openChapter(project);
     });
     form.open();
   }
 
   import(): void {
-    new ImportModal(this.app, this.origin(), this.transport, this.store,
-      (project: ProjectSnapshot): Promise<void> => this.openCreated(project)).open();
+    const form = new PaperForm(this.app, "Download accepted paper");
+    const origin = form.field(
+      "Site URL",
+      this.identity()?.origin ?? DEFAULT_ORIGIN,
+    );
+    const url = form.field("Paper link");
+    const folder = form.field("New folder");
+    form.submit("Download", async (): Promise<void> => {
+      const api = new PeerpediaApi(origin.value.trim(), this.transport);
+      const target = parseRemoteLink(url.value.trim(), api.origin);
+      if (target.kind !== "paper")
+        throw new UserFacingError(
+          "Use the paper link to download its accepted version.",
+        );
+      const snapshot = await api.current(target.identifier);
+      if (!form.contentEl.isConnected) return;
+      const root = folder.value.trim();
+      const project = await this.store.create(root, importChanges(snapshot));
+      this.links[root] = linkTo(api.origin, snapshot);
+      await this.save();
+      await this.openChapter(project);
+    });
+    form.open();
   }
 
-  private async versions(root: string): Promise<void> {
-    const version = await this.store.readBindingVersion(root);
-    if (!version.binding) throw new UserFacingError("This paper is not linked to Peerpedia yet.");
-    const project = await this.store.read(root), api = new PeerpediaApi(version.binding.origin, this.transport);
-    const form = new Modal(this.app); form.setTitle("Versions and remote changes"); styleModal(form);
-    form.contentEl.createEl("p", {text: "Bound site: " + version.binding.origin});
-    form.contentEl.createEl("p", {text: "Local accepted base: " + (version.binding.acceptedBase.publicId ?? version.binding.acceptedBase.hash)});
-    const status = form.contentEl.createEl("p", {text: "Check remote version to refresh proposal status."});
-    if (version.pendingWrite || version.pendingSubmission) {
-      button(form.contentEl, "Review pending operation", (): void => {
-        form.close(); void this.recovery(root).catch((error: unknown): void => { new Notice(errorMessage(error)); });
-      });
-    } else {
-      const compare = (axis: MergeAxis): void => { form.close(); new MergeView(this.app, project, axis, this.store, api).open(); };
-      button(form.contentEl, "Compare accepted version", (): void => compare("accepted"));
-      button(form.contentEl, "Compare open proposal", (): void => compare("proposal"));
-      button(form.contentEl, "Check remote version", (): void => {
-        void checkRemote(version.binding!, api).then((check: RemoteCheck): void => {
-          status.setText("Last checked accepted version: " + (check.current.publicId ?? check.current.hash)
-            + " · Linked proposal: " + (check.activePr?.status ?? "none"));
-        }).catch((error: unknown): void => status.setText(errorMessage(error)));
-      });
+  async source(root: string, references: boolean): Promise<void> {
+    const project = await this.store.read(root);
+    const path = references
+      ? (project.config.bibliography ?? "references.yaml")
+      : "paper.json";
+    if (references && !project.config.bibliography) {
+      const metadata = project.files.find(
+        (item: SourceFile): boolean => item.path === "paper.json",
+      )!;
+      const { chapters: _, ...config } = project.config;
+      await this.store.apply(root, project.revision, [
+        { path, beforeDigest: null, afterText: "" },
+        {
+          path: "paper.json",
+          beforeDigest: metadata.digest,
+          afterText:
+            JSON.stringify({ ...config, bibliography: path }, null, 2) + "\n",
+        },
+      ]);
     }
+    await this.app.workspace.getLeaf("tab").setViewState({
+      type: "markdown",
+      state: {
+        file: root ? root + "/" + path : path,
+        mode: "source",
+        source: true,
+      },
+      active: true,
+    });
+  }
+
+  async merge(root: string): Promise<void> {
+    const link = this.links[root];
+    if (!link)
+      throw new UserFacingError("Download or publish this paper first.");
+    const api = new PeerpediaApi(link.origin, this.transport);
+    const project = await this.store.read(root);
+    const base = await api.snapshot(link.acceptedId);
+    const target = await api.current(link.paperId);
+    if (base.paperId !== link.paperId)
+      throw new UserFacingError("The base belongs to another paper.");
+    new MergeView(
+      this.app,
+      project,
+      localDocument(base),
+      localDocument(target),
+      this.store,
+      async (): Promise<void> => {
+        this.links[root] = linkTo(link.origin, target);
+        await this.save();
+      },
+    ).open();
+  }
+
+  async submit(root: string): Promise<void> {
+    const identity = this.identity();
+    if (!identity) throw new UserFacingError("Connect an account first.");
+    const token = this.app.secretStorage.getSecret(identity.secret);
+    if (!token) throw new UserFacingError("Select an access token first.");
+    const api = new PeerpediaApi(identity.origin, this.transport);
+    const link = this.links[root];
+    const loaded = link ? await loadBinding(link, api) : null;
+    if (loaded) await requireCurrent(loaded.binding, api);
+    const account = await api.me(token);
+    if (account.username !== identity.username)
+      throw new UserFacingError("Reconnect the correct account.");
+    const project = await this.store.read(root);
+    const form = new PaperForm(this.app, "Publish or update paper");
+    const explanation = form.field("Explanation");
+    const ai = form.contentEl
+      .createEl("label", { text: "AI assisted" })
+      .createEl("input", { type: "checkbox" });
+    const prepare = button(
+      form.contentEl,
+      "Review frozen submission",
+      (): void => {
+        try {
+          const binding = loaded?.binding ?? null;
+          const request = prepareSubmission(
+            project,
+            binding,
+            account,
+            binding ? "new-pr" : "publish",
+            { explanation: explanation.value, aiAssisted: ai.checked },
+            identity.origin,
+          );
+          form.contentEl.empty();
+          form.contentEl.createEl("p", {
+            text: "Only the source below will be sent. Retry in this window after a network error; closing it discards the retry key.",
+          });
+          const source = form.field("Frozen source", request.payloadJson, true);
+          source.readOnly = true;
+          form.submit("Confirm submission", async (): Promise<void> => {
+            const result = await send(request, token, this.transport);
+            this.links[root] = {
+              ...linkTo(identity.origin, result.snapshot),
+              acceptedId: link?.acceptedId ?? result.snapshot.submissionId,
+            };
+            await this.save();
+            new Notice(
+              "Submitted: " +
+                (result.snapshot.publicId ?? result.snapshot.submissionId),
+            );
+          });
+        } catch (error: unknown) {
+          new Notice(
+            error instanceof Error
+              ? error.message
+              : "Unable to prepare submission.",
+          );
+        }
+      },
+    );
+    prepare.addClass("mod-cta");
     form.open();
   }
 
-  chooseRecoveryFolder(): void {
-    const form = new PaperForm(this.app, "Recover paper folder");
-    const folder = form.field("Paper folder in the vault (blank for vault root)");
-    form.submit("Open recovery", (): Promise<void> => this.recovery(folder.value.trim()));
-    form.open();
-  }
-
-  private async recovery(root: string): Promise<void> {
-    const version = await this.store.readBindingVersion(root)
-      .catch((error: unknown): undefined => { new Notice(errorMessage(error)); return undefined; });
-    const form = new PaperForm(this.app, "Paper recovery");
-    form.submit("Open saved recovery files", (): Promise<void> => revealRecovery(this.store, root));
-    if (version?.pendingWrite) form.submit("Finish interrupted save", (): Promise<void> => this.store.recoverWrite(root));
-    else if (version?.pendingSubmission) button(form.contentEl, "Resume submission", (): void => { form.close(); void this.run(root, "submit"); });
-    else form.contentEl.createEl("p", {text: "No pending operations."});
-    button(form.contentEl, "Choose another paper folder", (): void => { form.close(); this.chooseRecoveryFolder(); });
-    form.open();
+  private async openChapter(project: ProjectSnapshot): Promise<void> {
+    const path = project.config.chapters?.[0]?.file ?? "paper.md";
+    const file = this.app.vault.getFileByPath(project.root + "/" + path);
+    if (file) await this.app.workspace.getLeaf("tab").openFile(file);
   }
 }

@@ -8,11 +8,17 @@ export interface ChapterSpec {
 }
 
 export const paperSchema = z.strictObject({
-  title: z.string(), authors: z.string(), abstract: z.string(),
-  primary_category: z.string().default(""), secondary_categories: z.array(z.string()).default([]), license: z.string().default(""),
+  title: z.string(),
+  authors: z.string(),
+  abstract: z.string(),
+  primary_category: z.string().default(""),
+  secondary_categories: z.array(z.string()).default([]),
+  license: z.string().default(""),
   bibliography: z.string().optional(),
 });
-export type PaperConfig = z.infer<typeof paperSchema> & {chapters?: ChapterSpec[]};
+export type PaperConfig = z.infer<typeof paperSchema> & {
+  chapters?: ChapterSpec[];
+};
 
 export interface SourceFile {
   path: string;
@@ -28,7 +34,11 @@ export interface ProjectSnapshot {
 }
 
 export class ProjectReadError extends UserFacingError {
-  constructor(readonly path: string, message: string, readonly kind: "conflict" | "missing" = "conflict") {
+  constructor(
+    readonly path: string,
+    message: string,
+    readonly kind: "conflict" | "missing" = "conflict",
+  ) {
     super(`Unable to read "${path}". ${message} Check the source file.`);
   }
 }
