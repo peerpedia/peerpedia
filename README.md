@@ -1,43 +1,47 @@
 # Peerpedia for Obsidian
 
-Write research papers locally with BananaMark completion, syntax highlighting, shared references and the same article preview used by [Peerpedia](https://peerpedia.dev).
+Write papers with Obsidian's native editor and file explorer, use BananaMark writing assistance, and render papers locally. The Peerpedia website handles publication, proposals, review and discussion.
 
 ## Install
 
-**0.1.4 is a breaking plugin update.** It does not migrate old plugin state; finish pending operations and follow the [upgrade instructions](obsidian/docs/installation.md) before switching.
+Requires **Obsidian Desktop 1.15.1 or newer on an Apple silicon Mac**. Windows, Linux, Intel Macs and mobile are not supported by this package.
 
-Open the [official Obsidian directory entry](https://community.obsidian.md/plugins/peerpedia) and choose **Add to Obsidian**, then **Install** and **Enable**. You can also search for **Peerpedia** under **Settings → Community plugins → Browse**.
+Open the [official Obsidian directory entry](https://community.obsidian.md/plugins/peerpedia), choose **Add to Obsidian**, then **Install** and **Enable**. You can also search for **Peerpedia** under **Settings → Community plugins → Browse**. For manual installation, download the ZIP from [release 0.1.4](https://github.com/peerpedia/peerpedia/releases/tag/0.1.4) and copy its `peerpedia` folder into your vault's plugin directory. See the [0.1.4 installation guide](https://github.com/peerpedia/peerpedia/blob/0.1.4/obsidian/docs/installation.md).
 
-Requires **Obsidian Desktop 1.15.1 or newer on an Apple silicon Mac**. Windows, Linux, Intel Macs and mobile are not supported at runtime. The official directory lists the plugin; its automated scorecard also reports warnings and is not a security certification.
+**0.1.4 is a breaking plugin update.** Back up paper folders and finish pending old-version operations before upgrading. Old plugin state is not migrated. Reconnect using Obsidian Secret Storage, and download remote papers into new folders to establish their association. Preserve unpublished local work separately; do not copy old plugin `data.json` into a fresh installation.
 
-For manual installation or upgrading an older package, see the [installation guide](obsidian/docs/installation.md). [Download 0.1.4](https://github.com/peerpedia/peerpedia/releases/tag/0.1.4).
+## Write and preview
 
-## Write and publish
+1. Open the command palette (**⌘P**) and choose **Peerpedia: Create paper**. This creates a folder with `paper.json` and `paper.md`.
+2. Write in Obsidian's Markdown editor. BananaMark writing assistance is available in Source mode for papers identified by `paper.json`.
+3. Run **Peerpedia: Open paper preview** for equations, theorem blocks, references and TikZ, Typst, CeTZ or TikZKit diagrams. Rendering runs locally and works offline without an account or server compilation.
+4. Use Obsidian's file explorer to create, rename and delete chapter files. Filenames identify local chapters and determine natural reading order; renaming a file creates a new chapter identity. There is no separate chapter list or persistent management panel.
+5. Use **Peerpedia: Edit paper JSON** for settings and **Peerpedia: Edit bibliography YAML** for references. Bibliography stays in `.yaml` or `.yml` files; it is not converted to Markdown.
 
-1. Open the command palette (**⌘P**) and choose **Peerpedia: Create paper** or **Peerpedia: Import paper from Peerpedia**.
-2. Write in Obsidian’s **Source mode**. Completion and syntax assistance activate for Markdown files in a paper folder identified by `paper.json`.
-3. Run **Peerpedia: Open paper preview** for equations, theorem blocks, TikZ diagrams and references. Obsidian’s built-in reading mode does not render the full BananaMark syntax.
-4. Create, rename, move and delete chapter files in Obsidian’s file explorer. The filename (without `.md`) is the chapter title; chapters use natural filename order.
-5. Use the command palette for **Paper details**, **Manage references**, **Versions and remote changes**, and **Publish or update paper**. Peerpedia does not add a persistent management sidebar.
+Keep unrelated Markdown notes outside the paper folder. The existing website derives published chapter titles from Markdown headings; publication does not rewrite local filenames or text. Downloads and reviewed merges project remote chapter titles into local filenames.
 
-Keep a dedicated folder for each paper. All visible Markdown files inside it are chapters (including subfolders), except the configured bibliography; keep unrelated notes outside that folder. Chapter filenames must be unique across the paper. A lone `paper.md` remains a single-file manuscript. `paper.json` holds paper metadata, without a chapter list. Renaming a chapter creates a new chapter identity. Number prefixes such as `01 Introduction.md` control order and are part of the published title.
+## Remote interaction
 
-Import keeps the original remote snapshot for comparison. Remote chapter IDs and ordering are projected into the filename convention locally; the next submitted version uses filename-based IDs and order. The accepted remote version changes only through the normal publication workflow.
+Use **Peerpedia: Connect account** to select a token in Obsidian Secret Storage. Explicit remote actions contact the Peerpedia site you select:
 
-Writing and preview work offline without an account. Publication requires a Peerpedia account and access token. Use **https://peerpedia.dev** when connecting. See the [complete usage guide](https://peerpedia.dev/help/obsidian/) and [formatting guide](https://peerpedia.dev/help/writing/).
+- **Download paper** imports its accepted version into a new folder.
+- **Publish or update paper** lets you review the saved manuscript before submitting. Each update creates a new proposal; proposal history and review remain on the website.
+- **Merge accepted version** automatically combines independent local and remote edits. Review the editable result and resolve conflicts before saving. Unsaved editors and changed local files block replacement.
 
-## Privacy and files
+The plugin records the site, paper ID and accepted base ID for each associated folder. It does not keep local manuscript snapshots or a recovery journal. Keep an uncertain submission's dialog open to retry the exact request; closing it or restarting discards that retry request. Multi-file saves are not atomic. Use Obsidian's recovery/trash or your backups if a write is interrupted.
 
-Explicit import, comparison and submission contact the Peerpedia site you select. There is no client-side telemetry. Tokens use Obsidian secret storage. If it is unavailable, reconnect when storage is available. Server requests follow the site’s [privacy policy](https://peerpedia.dev/privacy/). The plugin requires no payment.
+See the [0.1.4 usage guide](https://github.com/peerpedia/peerpedia/blob/0.1.4/obsidian/docs/usage.md) for details.
 
-The plugin accesses manuscript files through Obsidian’s vault API, uses native secret storage, and retains recovery records for interrupted writes. It does not download or install runtime dependencies. The renderer, fonts and diagram engine are bundled for offline use. Large plugin files may exceed the Obsidian Sync Standard per-file limit; install the plugin separately on each supported Mac if needed.
+## Privacy and offline resources
+
+Editing and preview make no website calls. There is no client-side telemetry. Credentials use Obsidian Secret Storage; plugin settings store the secret's name. Server requests follow the selected site's privacy policy. The plugin is free.
+
+Renderers, diagram engines and fonts are bundled for offline use. No separate Node.js, Python or TeX installation is required. Install the plugin separately on each supported Mac if its files exceed your sync service's per-file limit.
 
 ## Development
 
-The filename-based client must be released together with the server change that preserves explicit chapter titles; older servers derive titles from body headings.
+The [released plugin source](https://github.com/peerpedia/peerpedia/tree/0.1.4/obsidian) is pinned by tag `0.1.4`. To reproduce that release, check out the tag and follow its [build instructions](https://github.com/peerpedia/peerpedia/blob/0.1.4/obsidian/docs/installation.md#build). The renderer and theme are shared packages; updating this plugin does not require deploying the website.
 
-The plugin lives in [obsidian/](obsidian/). The [renderer](packages/peerpedia-renderer/) and [theme](packages/peerpedia-theme/) are shared with the website. Run `npm run build` from the repository root with Node.js 22.13+ (22.x) or 24+ to produce `main.js`, `manifest.json` and `styles.css`. Packaging works on Linux and macOS; running the plugin still requires the supported Mac. See [build and isolated validation](obsidian/docs/installation.md#build).
-
-[Report an issue](https://github.com/peerpedia/peerpedia/issues) · [Release notes](CHANGELOG.md) · [Website and CLI development](docs/website.md)
+[Report an issue](https://github.com/peerpedia/peerpedia/issues) · [0.1.4 release notes](https://github.com/peerpedia/peerpedia/releases/tag/0.1.4) · [Website and CLI development](docs/website.md)
 
 Peerpedia code is [MIT licensed](LICENSE). Third-party renderer and font notices accompany the plugin in `styles.css`. Papers have their own author-selected licenses.
