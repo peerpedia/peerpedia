@@ -27,13 +27,27 @@ test("chapter names come from headings without treating examples as titles", /**
     ],
     reader: "/submissions/frozen/read/",
   });
-  assert.equal(result.pages[0].title, "New title");
-  const chapter = result.targets.find((t) => t.kind === "chapter");
+  assert.equal(result.pages[0].title, "Old metadata");
+  const chapter = result.targets.find(
+    /** @param {import("../packages/peerpedia-renderer/core.mjs").RenderedDocument["targets"][number]} t @returns {boolean} */ (
+      t,
+    ) => t.kind === "chapter",
+  );
   assert.equal(chapter.url, "/submissions/frozen/read/?chapter=stable");
   assert.ok(
-    result.targets.some((t) => t.text === "A section" && t.explicit === false),
+    result.targets.some(
+      /** @param {import("../packages/peerpedia-renderer/core.mjs").RenderedDocument["targets"][number]} t @returns {boolean} */ (
+        t,
+      ) => t.text === "A section" && t.explicit === false,
+    ),
   );
-  assert.ok(result.targets.some((t) => t.label === "sec:detail" && t.explicit));
+  assert.ok(
+    result.targets.some(
+      /** @param {import("../packages/peerpedia-renderer/core.mjs").RenderedDocument["targets"][number]} t @returns {boolean} */ (
+        t,
+      ) => t.label === "sec:detail" && t.explicit,
+    ),
+  );
 });
 
 test("native book numbering, bibliography and version links", async () => {

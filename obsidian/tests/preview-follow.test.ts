@@ -1,36 +1,34 @@
-import { MarkdownView, type Editor, type WorkspaceLeaf } from "obsidian";
+import type { TFile } from "obsidian";
 import { expect, test, vi } from "vitest";
-import type { RenderPage, SourceTarget } from "../renderer/protocol";
+import type { RenderPage } from "../renderer/protocol";
+import type { ProjectSnapshot } from "../src/project/types";
 import { PreviewView } from "../src/ui/preview-view";
 import { projectFixture } from "./fixtures";
 
 vi.mock("obsidian", (): Record<string, new () => object> => ({
-  ItemView: class {}, MarkdownView: class {}, Modal: class {},
+  ItemView: class {}, FileView: class {}, MarkdownView: class {}, Modal: class {},
 }));
 vi.mock("electron", (): {shell: object} => ({shell: {}}));
 
-test("manual preview browsing persists through ordinary notifications but source reactivation restores the same cursor", (): void => {
+test("manual reading persists through editor notifications; native file loading selects its chapter", async (): Promise<void> => {
   const project = projectFixture();
-  const first: SourceTarget = {chapterId:"intro", id:"intro", source:"chapter", kind:"heading", from:0, to:12};
   const pages: RenderPage[] = [
-    {id:"intro", title:"Introduction", html:"", targets:[first]},
-    {id:"proof", title:"Proof", html:"", targets:[]},
+    {id: "intro", title: "Introduction", html: ""},
+    {id: "proof", title: "Proof", html: ""},
   ];
   const reader = {show: vi.fn((_page: RenderPage): void => {}), scroll: vi.fn((_id: string | null): boolean => true)};
-  // The mounted host ports are the only doubles. The view's real editor and link handlers share the follow cache.
+  const file = {path: "paper/chapters/01 Introduction.md"} as TFile;
   const view: PreviewView = Object.assign(Object.create(PreviewView.prototype), {
-    project, disk:project, reader, shown:{id:"one", revision:project.revision, pages}, chapters:{}, position:{},
+    file, root: project.root, project, disk: project, reader, shown: {revision: project.revision, pages}, chapters: {},
+    paperRoot: (): string => project.root,
+    app: {workspace: {getLeavesOfType: (): [] => []}}, renderLater: vi.fn(),
   });
-  const path = "paper/chapters/z-intro.md";
-  const editor = {getCursor: (): {line: number; ch: number} => ({line:0,ch:2}), posToOffset: (): number => 2} as unknown as Editor;
-  const native = Object.assign(Object.create(MarkdownView.prototype), {file:{path},editor});
-  const leaf = {view:native} as WorkspaceLeaf;
-  view.editorMoved(leaf, editor, path, false, true);
+  await view.onLoadFile(file);
   expect(reader.show).toHaveBeenLastCalledWith(pages[0]);
-  view["openLink"]("?chapter=proof");
-  view.editorMoved(leaf, editor, path, false, true);
+  view["openLink"]("?chapter=proof#theorem");
+  view.updateBuffers();
   expect(reader.show).toHaveBeenLastCalledWith(pages[1]);
-  view.editorMoved(leaf, editor, path, false, true, true);
+  expect(reader.scroll).toHaveBeenLastCalledWith("theorem");
+  await view.onLoadFile(file);
   expect(reader.show).toHaveBeenLastCalledWith(pages[0]);
-  expect(reader.scroll).toHaveBeenLastCalledWith("intro", true);
 });

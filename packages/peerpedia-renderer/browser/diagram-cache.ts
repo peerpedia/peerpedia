@@ -61,6 +61,11 @@ export class DiagramCache {
   }
 }
 
+let local: DiagramCache | undefined;
+export function useDiagramCache(cache: DiagramCache): void {
+  local = cache;
+}
+
 let sequence = 0;
 const pending = new Map<number, (value: string | undefined) => void>();
 export function cacheRequest(
@@ -68,6 +73,10 @@ export function cacheRequest(
   key: string,
   value?: string,
 ): Promise<string | undefined> {
+  if (local) {
+    if (operation === "set") local.set(key, value!);
+    return Promise.resolve(operation === "get" ? local.get(key) : undefined);
+  }
   return new Promise((resolve: (value: string | undefined) => void): void => {
     const id = ++sequence;
     pending.set(id, resolve);

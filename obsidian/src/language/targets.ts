@@ -1,15 +1,5 @@
-import { validReferenceName } from "bananamark/internal/scan.mjs";
-import type { ProjectAnalysis } from "./analysis";
 import type { LabelTarget } from "./index";
-
-export function findTarget(key: string, analysis: ProjectAnalysis): LabelTarget | null {
-  const normalized = key.normalize("NFC");
-  if (!validReferenceName(normalized)) return null;
-  let target: LabelTarget | null = null;
-  for (const label of analysis.labels) {
-    if (label.key !== normalized) continue;
-    if (target) return null;
-    target = label;
-  }
-  return target;
+export function findTarget(key: string, labels: readonly LabelTarget[]): LabelTarget | null {
+  const matches = labels.filter((label: LabelTarget): boolean => label.key === key.normalize("NFC"));
+  return matches.length === 1 ? matches[0] : null;
 }

@@ -3,6 +3,7 @@ import { checkAccount } from "../src/remote/submit";
 import { errorMessage } from "../src/ui/conflict-modal";
 import { account } from "./fixtures/publishing";
 
+vi.mock("electron", (): object => ({shell: {}}));
 vi.mock("obsidian", (): { Modal: typeof Object } => ({ Modal: Object }));
 
 test("shows the English explanation when a submission needs a different account", (): void => {

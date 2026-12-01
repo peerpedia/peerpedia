@@ -58,17 +58,19 @@ class ChapterTests(TestCase):
         s.refresh_from_db()
         self.assertEqual(s.calculate_hash(), original)
 
-    def test_published_titles_are_derived_and_old_snapshots_are_not_rewritten(
+    def test_supplied_titles_are_preserved_with_heading_fallback_for_old_clients(
         self: "ChapterTests",
     ) -> None:
         value = course()
         value["chapters"][0].pop("title")
-        value["chapters"][1]["title"] = "Wrong manually supplied title"
+        value["chapters"][1]["title"] = "Filename title"
         paper = publish(self.user, value)
-        self.assertEqual([p["title"] for p in paper.current.chapters], ["Introduction", "A proof"])
+        self.assertEqual(
+            [p["title"] for p in paper.current.chapters], ["Introduction", "Filename title"]
+        )
         before = paper.current.hash
         response = self.client.get(paper.current.read_url + "?chapter=proof")
-        self.assertContains(response, "Copy reference to A proof")
+        self.assertContains(response, "Copy reference to Filename title")
         self.assertContains(response, "Abstract &amp; reviews")
         paper.current.refresh_from_db()
         self.assertEqual(paper.current.hash, before)

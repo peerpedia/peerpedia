@@ -1,213 +1,139 @@
-import type { LanguageWorker } from "../host/language-worker";
+import { UserFacingError } from "../user-error";
+import { randomUUID } from "node:crypto";
+import { toPublicationDocument } from "../project/publication";
 import { shell } from "electron";
-import { ItemView, MarkdownView, Notice, type Editor, type ViewStateResult, type WorkspaceLeaf } from "obsidian";
+import { debounce, FileView, MarkdownView, Notice, type TFile, type WorkspaceLeaf } from "obsidian";
 
 import type { RenderPage, RenderSuccess } from "../../renderer/protocol";
 import { openBuffers } from "../host/file-events";
-import { openSourceTarget, warnNavigationFailure } from "../host/source-navigation";
+import { warnNavigationFailure } from "../host/source-navigation";
 import { withEditorSources } from "../host/writing-projects";
-import { PreviewController } from "../preview/controller";
-import { PreviewReader, readTheme } from "../preview/reader";
-import type { PublicationDocument } from "../project/publication";
+import { PreviewReader } from "../preview/reader";
 import type { RenderService } from "../preview/browser-renderer-client";
-import { bindSourceButton, chapterPath, locatePreview, pageForSource, previewMember, rawCoordinates, targetPath } from "../preview/source-map";
-import { pathKey } from "../project/path-identity";
-import { CONFIG_PATH, type ProjectStore, type ProjectEvent, type ProjectState } from "../project/store";
-import type { ProjectSnapshot, SourceFile } from "../project/types";
-import { iconButton } from "./controls";
+import { pathKey, vaultPath } from "../project/path-identity";
+import type { VaultProjectStore } from "../host/vault-store";
+import type { ChapterSpec, ProjectSnapshot } from "../project/types";
 import { errorMessage } from "./conflict-modal";
 
 export const PREVIEW_VIEW = "peerpedia-paper-preview";
 
-interface SourcePosition { path: string; offset: number }
-
-export class PreviewView extends ItemView {
+export class PreviewView extends FileView {
   private root: string | null = null;
-  private disk?: ProjectSnapshot;
   private project?: ProjectSnapshot;
-  private stop?: () => void;
-  private controller: PreviewController;
+  private active?: AbortController;
+  private readonly renderLater = debounce((): void => { void this.render(); }, 300, true);
   private status!: HTMLElement;
-  private position!: HTMLElement;
-  private chapters!: HTMLSelectElement;
-  private sourceButton!: HTMLButtonElement;
   private reader?: PreviewReader;
   private shown?: RenderSuccess;
   private page?: RenderPage;
-  private cursor?: SourcePosition;
-  private sourceLeaf?: WorkspaceLeaf;
-  private pendingSource?: MarkdownView;
-  private followed?: string;
-  private sourceHint?: {revision: string; path: string; from: number; to: number; text: string};
-  private coordinates?: {source: SourceFile; raw: (offset: number) => number};
   private closed = false;
 
-  constructor(leaf: WorkspaceLeaf, private readonly store: ProjectStore, language: LanguageWorker, renderer: RenderService) {
+  constructor(leaf: WorkspaceLeaf, private readonly store: VaultProjectStore,
+    private readonly renderer: RenderService, private readonly paperRoot: (file: TFile) => string | undefined) {
     super(leaf);
-    this.controller = new PreviewController({
-      convert: (project: ProjectSnapshot, signal: AbortSignal): Promise<PublicationDocument> => language.run("publication", project, signal),
-      render: renderer.render.bind(renderer),
-    }, (): void => this.refresh());
   }
 
   override getViewType(): string { return PREVIEW_VIEW; }
   override getDisplayText(): string { return "Paper preview"; }
   override getIcon(): string { return "book-open"; }
-  override getState(): Record<string, unknown> { return {root: this.root}; }
+  override canAcceptExtension(extension: string): boolean { return extension === "md"; }
 
-  override async setState(state: unknown, result: ViewStateResult): Promise<void> {
-    await super.setState(state, result);
-    const root = (state as {root?: unknown} | null)?.root;
-    if (typeof root === "string") await this.selectRoot(root);
-  }
-
-  async selectRoot(root: string): Promise<void> {
-    if (root === this.root || this.closed) return;
-    this.stop?.();
+  override async onLoadFile(file: TFile): Promise<void> {
+    const root = this.paperRoot(file) ?? null;
+    if (this.file !== file || this.closed) return;
+    if (root === this.root) {
+      const page = this.filePage();
+      if (page) this.show(page);
+      this.updateBuffers();
+      return;
+    }
     this.root = root;
-    this.disk = this.project = undefined;
-    this.shown = this.page = this.cursor = this.sourceHint = this.coordinates = undefined;
-    this.followed = undefined;
-    this.sourceLeaf = this.pendingSource = undefined;
+    this.project = this.shown = this.page = undefined;
     this.reader?.clear();
-    this.chapters?.replaceChildren();
-    this.controller.reset();
-    try {
-      this.stop = this.store.watch(root, (_event: ProjectEvent, state: ProjectState): void => {
-        if (this.root !== root || this.closed) return;
-        this.receive(state);
-      });
-    } catch (error: unknown) { this.controller.unavailable({message: errorMessage(error)}); }
+    this.updateBuffers();
   }
 
   override async onOpen(): Promise<void> {
     this.contentEl.addClass("peerpedia-preview");
-    const tools = this.contentEl.createDiv({cls: "peerpedia-preview-toolbar"});
-    this.chapters = tools.createEl("select", {attr: {"aria-label": "Preview chapter"}});
-    this.chapters.onchange = (): void => {
-      const page = this.shown?.pages[this.chapters.selectedIndex];
-      if (page) this.show(page);
-    };
-    this.sourceButton = iconButton(tools, "Go to source", "file-pen-line", (): void => {});
-    this.sourceButton.disabled = true;
-    bindSourceButton(this.sourceButton, (): void => { void this.goToSource().catch(warnNavigationFailure); });
+    this.addAction("file-pen-line", "Go to source", (): void => { void this.goToSource().catch(warnNavigationFailure); });
+    const update = (): void => this.updateBuffers();
+    this.registerEvent(this.app.workspace.on("editor-change", update));
+    for (const ref of [this.app.vault.on("create", update), this.app.vault.on("modify", update),
+      this.app.vault.on("delete", update), this.app.vault.on("rename", update)]) this.registerEvent(ref);
+    const refresh = this.store.on("refresh", update);
+    this.register((): void => this.store.offref(refresh));
+    this.registerDomEvent(window, "focus", update);
     const state = this.contentEl.createDiv({cls: "peerpedia-preview-state"});
     this.status = state.createDiv({attr: {role: "status"}});
-    this.position = state.createDiv({cls: "peerpedia-preview-position"});
-    try {
-      const {theme, css} = readTheme();
-      if (this.closed) return;
-      const frame = this.contentEl.createEl("iframe", {attr: {title: "Paper manuscript"}});
-      this.reader = new PreviewReader(frame, theme, css, (value: string): void => this.openLink(value), (): void => {
-        this.reader = undefined;
-        this.sourceButton.disabled = true;
-        this.status.textContent = "Unable to load local preview styles or fonts.";
-      });
-      this.refresh();
-    } catch {
-      this.status.textContent = "The preview runtime is missing. Check the plugin’s renderer folder.";
-    }
+    const frame = this.contentEl.createEl("iframe", {attr: {title: "Paper manuscript"}});
+    this.reader = new PreviewReader(frame, (value: string): void => this.openLink(value));
+    this.updateBuffers();
   }
 
   override async onClose(): Promise<void> {
     this.closed = true;
-    this.stop?.();
-    this.controller.dispose();
+    this.renderLater.cancel();
+    this.active?.abort();
   }
 
-  private receive(state: ProjectState): void {
-    if (state.error) {
-      this.disk = this.project = undefined;
-      this.controller.unavailable({message: errorMessage(state.error)});
-      return;
+  updateBuffers(): void {
+    if (this.closed) return;
+    this.active?.abort();
+    this.renderLater();
+  }
+
+  private async render(): Promise<void> {
+    if (this.closed || !this.reader) return;
+    const active = this.active = new AbortController();
+    try {
+      if (this.root === null) { this.status.setText("Waiting for a paper…"); return; }
+      this.status.setText("Rendering preview…");
+      const disk = await this.store.read(this.root);
+      const project = withEditorSources(disk, (path: string): string | undefined => openBuffers(this.app, path)[0]);
+      if (active.signal.aborted) return;
+      this.project = project;
+      if (project.revision !== this.shown?.revision) {
+        const document = toPublicationDocument(project);
+        const id = randomUUID();
+        const result = await this.renderer.render({id, revision: project.revision, document}, active.signal);
+        if (active.signal.aborted) return;
+        if ("error" in result) {
+          const {file, line, column, message} = result.error;
+          throw new UserFacingError([this.errorFile(file), line, column, message].filter(Boolean).join(" · "));
+        }
+        if (result.id !== id || result.revision !== project.revision) throw new UserFacingError("The preview revision does not match.");
+        this.shown = result;
+        const page = result.pages.find((item: RenderPage): boolean => item.id === this.page?.id) ?? this.filePage() ?? result.pages[0];
+        if (page) this.show(page);
+      }
+      this.status.setText("Preview updated");
+    } catch (error: unknown) {
+      if (!active.signal.aborted) this.status.setText("Preview failed · " + errorMessage(error)
+        + (this.shown ? " · Showing the last successful preview" : " · No preview available"));
     }
-    if (this.disk === state.snapshot) return;
-    this.disk = state.snapshot;
-    const source = this.pendingSource ?? (!this.cursor ? this.app.workspace.getActiveViewOfType(MarkdownView) : null);
-    this.pendingSource = undefined;
-    if (source?.file) this.editorMoved(source.leaf, source.editor, source.file.path, false, true);
-    this.updateBuffers();
   }
 
-  private updateBuffers(): void {
-    if (!this.disk) return;
-    this.project = withEditorSources(this.disk, (path: string): string | undefined => {
-      const source = this.sourceLeaf?.view;
-      if (source instanceof MarkdownView && source.file && pathKey(source.file.path) === pathKey(path)) return source.editor.getValue();
-      return openBuffers(this.app, path)[0];
+  private chapterPath(id: string): string | undefined {
+    return this.project?.config.chapters?.find((chapter: ChapterSpec): boolean => chapter.id === id)?.file
+      ?? (id === "main" ? "paper.md" : undefined);
+  }
+
+  private filePage(): RenderPage | undefined {
+    if (!this.project) return undefined;
+    return this.shown?.pages.find((page: RenderPage): boolean => {
+      const path = this.chapterPath(page.id);
+      return !!path && pathKey(vaultPath(this.project!.root, path)) === pathKey(this.file?.path ?? "");
     });
-    this.controller.update(this.project);
-  }
-
-  editorMoved(leaf: WorkspaceLeaf, editor: Editor, file: string, changed: boolean, active: boolean, activated: boolean = false): void {
-    if (this.closed || !(leaf.view instanceof MarkdownView) || !leaf.view.file || pathKey(leaf.view.file.path) !== pathKey(file)) return;
-    if (!this.disk) { if (active) this.pendingSource = leaf.view; return; }
-    const member = previewMember(this.disk, file);
-    if (!member || member.path === CONFIG_PATH) return;
-    if (active) {
-      this.sourceLeaf = leaf;
-      const cursor = editor.getCursor();
-      this.cursor = {path: member.path, offset: editor.posToOffset(cursor)};
-    }
-    if (changed) this.updateBuffers();
-    if (active) this.follow(activated);
-  }
-
-  private refresh(): void {
-    if (!this.reader) return;
-    const state = this.controller.state();
-    const stale = state.result && state.currentRevision !== state.renderedRevision;
-    const error = state.error;
-    const where = error && [this.errorFile(error.file), error.line, error.column].filter(Boolean).join(":");
-    const problem = error && [where, error.message].filter(Boolean).join(" · ");
-    const status = problem ? `Preview failed · ${problem}` : state.busy ? "Rendering preview…" : state.result ? "Preview updated" : "Waiting for a paper…";
-    this.status.textContent = status + (stale ? " · Showing the last successful preview" : error && !state.result ? " · No preview available" : "");
-    this.sourceButton.disabled = !state.result || Boolean(stale);
-    if (state.result && state.result !== this.shown) {
-      this.shown = state.result;
-      this.chapters.replaceChildren();
-      for (const page of state.result.pages) this.chapters.createEl("option", {value: page.id, text: page.title || page.id});
-      const selected = state.result.pages.find((page: RenderPage): boolean => page.id === this.page?.id) ?? state.result.pages[0];
-      if (selected) this.show(selected);
-      this.followed = undefined;
-    }
-    if (!stale) this.follow();
-    else this.position.textContent = "";
   }
 
   private errorFile(file?: string): string | undefined {
     if (file === "references.yaml") return this.project?.config.bibliography ?? file;
-    return file?.endsWith(".md") && this.project ? chapterPath(file.slice(0, -3), this.project) ?? file : file;
+    return file?.endsWith(".md") && this.project ? this.chapterPath(file.slice(0, -3)) ?? file : file;
   }
 
   private show(page: RenderPage): void {
     this.page = page;
-    this.chapters.value = page.id;
     this.reader?.show(page);
-    this.position.textContent = "";
-  }
-
-  private follow(activated: boolean = false): void {
-    const { project, shown, cursor } = this;
-    if (!project || !shown || !cursor || shown.revision !== project.revision || !this.reader) return;
-    const page = pageForSource(cursor.path, shown, project);
-    if (!page) return;
-    const source = project.files.find((file: SourceFile): boolean => file.path === cursor.path);
-    if (!source) return;
-    if (this.coordinates?.source !== source) this.coordinates = {source, raw: rawCoordinates(source.text)};
-    const offset = this.coordinates.raw(cursor.offset);
-    const target = locatePreview(cursor.path, offset, shown, project);
-    const hint = this.sourceHint;
-    if (hint && (hint.revision !== shown.revision || hint.path !== cursor.path || offset < hint.from || offset > hint.to)) {
-      this.sourceHint = undefined;
-    }
-    const exact = target && target.from <= offset && offset <= target.to && !this.sourceHint;
-    const key = JSON.stringify([page.id, target?.id, offset]);
-    if (!activated && this.followed === key) return;
-    this.followed = key;
-    this.show(page);
-    if (target && this.reader.scroll(target.id, Boolean(exact))) this.position.textContent = this.sourceHint?.text ?? (exact ? "" : "Approximate position · Nearest element");
-    else { this.reader.scroll(null); this.position.textContent = "Approximate position · Start of chapter"; }
   }
 
   private openLink(link: string): void {
@@ -220,29 +146,19 @@ export class PreviewView extends ItemView {
       let fragment: string | null = null;
       try { fragment = decodeURIComponent(url.hash.slice(1)); } catch { /* Malformed link. */ }
       if (fragment !== null && this.reader?.scroll(fragment || null)) return;
-      const nearest = this.reader?.visibleTarget().target;
-      this.reader?.scroll(nearest?.id ?? null, false);
-      this.position.textContent = nearest ? "Approximate position · Nearest element" : "Approximate position · Start of chapter";
+      this.reader?.scroll(null);
     } else void shell.openExternal(link).catch((): void => { new Notice("Unable to open the external link."); });
   }
 
   private async goToSource(): Promise<void> {
-    const { project, shown, page } = this;
-    if (!project || !page || project.revision !== shown?.revision || this.sourceButton.disabled) return;
-    this.sourceHint = undefined;
-    const location = this.reader?.visibleTarget();
-    const target = location?.target;
-    const path = target ? targetPath(target, project) : chapterPath(page.id, project);
-    if (!path) return;
-    const leaf = this.sourceLeaf && this.app.workspace.getLeavesOfType("markdown").includes(this.sourceLeaf)
-      ? this.sourceLeaf : this.app.workspace.getLeaf("tab");
-    if (!await openSourceTarget(this.app, leaf, project, { path, from: target?.from ?? 0, to: target?.to ?? 0 })) {
-      warnNavigationFailure();
-    } else if (!location?.exact && this.shown === shown && !this.closed) {
-      // Host focus/selection events may follow this programmatic selection later.
-      const text = target ? "Approximate position · Nearest element" : "Approximate position · Start of chapter";
-      this.sourceHint = {revision: shown.revision, path, from: target?.from ?? 0, to: target?.to ?? 0, text};
-      this.position.textContent = text;
-    }
+    const { project, page } = this;
+    if (!project || !page) return;
+    const path = this.chapterPath(page.id);
+    const file = path && this.app.vault.getFileByPath(vaultPath(project.root, path));
+    if (!file) { warnNavigationFailure(); return; }
+    const leaf = this.app.workspace.getLeavesOfType("markdown").find((leaf: WorkspaceLeaf): boolean =>
+      leaf.view instanceof MarkdownView && leaf.view.file === this.file) ?? this.app.workspace.getLeaf("tab");
+    leaf.setGroupMember(this.leaf);
+    await leaf.openFile(file, {active: true});
   }
 }

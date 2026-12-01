@@ -1,4 +1,5 @@
-import type { PublicationDocument } from "../src/project/document";
+import type { RenderedDocument } from "../../packages/peerpedia-renderer/core.mjs";
+import type { PublicationDocument } from "../src/project/publication";
 
 export interface RenderRequest {
   id: string;
@@ -6,32 +7,13 @@ export interface RenderRequest {
   document: PublicationDocument;
 }
 
-export interface SourceTarget {
-  id: string;
-  chapterId: string;
-  /** UTF-16 offsets into the chapter Markdown or the shared bibliography, as specified by source. */
-  from: number;
-  to: number;
-  kind: "heading" | "theorem" | "equation" | "bibliography";
-  source: "chapter" | "bibliography";
-}
+export type RenderPage = Pick<RenderedDocument["pages"][number], "id" | "title" | "html">;
 
-export interface RenderPage {
-  id: string;
-  title: string;
-  html: string;
-  targets: readonly SourceTarget[];
-}
-
-export interface RenderSuccess {
-  id: string;
-  revision: string;
+export interface RenderSuccess extends Pick<RenderRequest, "id" | "revision"> {
   pages: readonly RenderPage[];
 }
 
-export interface RenderFailure {
-  id: string;
-  revision: string;
+export interface RenderFailure extends Pick<RenderRequest, "id" | "revision"> {
   error: { message: string; file?: string; line?: number; column?: number };
 }
 

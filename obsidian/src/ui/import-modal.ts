@@ -19,11 +19,10 @@ export class ImportModal extends PaperForm {
     this.submit("Import paper",async (): Promise<void> => {
       const selected = site.value.trim(), root = folder.value.trim(), url = link.value.trim();
       const target = parseRemoteLink(url,selected);
-      const live = this.request.begin((): boolean => site.value.trim() === selected && link.value.trim() === url && folder.value.trim() === root);
-      progress.setText("Reading and verifying the remote version. Close this window to cancel.");
+      const live = this.request.begin((): boolean => this.contentEl.isConnected);
+      progress.setText("Reading the remote version. Close this window to cancel.");
       try {
         const project = await importPaper(target,root,new PeerpediaApi(selected,transport),store,live,(): void => {
-          site.disabled = link.disabled = folder.disabled = true;
           progress.setText("Saving the paper and its binding. Saving continues if you close this window.");
         });
         if (live()) await complete(project);
@@ -33,7 +32,6 @@ export class ImportModal extends PaperForm {
         throw error;
       } finally {
         progress.empty();
-        site.disabled = link.disabled = folder.disabled = false;
       }
     });
   }

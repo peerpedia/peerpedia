@@ -23,17 +23,20 @@ export class PaperForm extends Modal {
     return input;
   }
 
-  submit(label: string, action: () => Promise<void>): void {
+  submit(label: string, action: () => Promise<void>, closeOnSuccess: boolean = true): HTMLButtonElement {
     const status = this.contentEl.createEl("p", { attr: { role: "alert" } });
     const footer = this.contentEl.createDiv({cls: "peerpedia-form-footer"});
-    button(footer, "Cancel", (): void => this.close()).addClass("peerpedia-quiet");
+    button(footer, "Cancel", (): void => this.close());
     const save = button(footer, label, (): void => {
+      if (this.contentEl.inert) return;
+      this.contentEl.inert = true;
       save.disabled = true;
       status.empty();
-      void action().then((): void => this.close()).catch((error: unknown): void => {
+      void action().then((): void => { if (closeOnSuccess) this.close(); }).catch((error: unknown): void => {
         status.setText(errorMessage(error)); save.disabled = false;
-      });
+      }).finally((): void => { this.contentEl.inert = false; });
     });
     save.addClass("mod-cta");
+    return save;
   }
 }

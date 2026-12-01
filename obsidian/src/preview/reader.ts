@@ -1,69 +1,31 @@
 import { diagramFontCss } from "../../../packages/bananamark-diagrams/diagram-fonts.mjs";
 import { sanitizeHTMLToDom } from "obsidian";
-import { UserFacingError } from "../user-error";
-import type { RenderPage, SourceTarget } from "../../renderer/protocol";
-import { viewportTarget, type ReaderLocation } from "./source-map";
-import { articleFragment, localTheme, type PreviewTheme } from "./article";
+import type { RenderPage } from "../../renderer/protocol";
+import { articleFragment } from "./article";
 
 const frameDocument = `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'none'; style-src 'unsafe-inline'; font-src data:; base-uri 'none'; form-action 'none'">
 <style>html{background:white}body{margin:0 auto;padding:1.5rem;max-width:48rem}</style>
 </head><body><article class="peerpedia-article peerpedia-theme-tokens"></article></body></html>`;
 
-declare const __PEERPEDIA_THEME__: {css:string; assets:Parameters<typeof localTheme>[0]; resources:Record<string,string>};
-
-export function readTheme(): {theme:PreviewTheme; css:string} {
-  const theme = localTheme(__PEERPEDIA_THEME__.assets, (path: string): string => {
-    const resource = __PEERPEDIA_THEME__.resources[path];
-    if (!resource) throw new UserFacingError("A bundled math font is missing.");
-    return resource;
-  });
-  return {theme, css:__PEERPEDIA_THEME__.css};
-}
-
-function installTheme(doc: Document, theme: PreviewTheme, css: string): void {
-  // Obsidian's CSP permits inline styles but denies a link to its local resource host.
-  // Parse the installed sheet and adapt only the packaged font-face URL descriptors.
-  const sheet = new doc.defaultView!.CSSStyleSheet();
-  sheet.replaceSync(css);
-  for (const rule of Array.from(sheet.cssRules)) {
-    if (rule.type !== CSSRule.FONT_FACE_RULE) continue;
-    const face = rule as CSSFontFaceRule;
-    const sources = face.style.getPropertyValue("src").split(",").map((item: string): string => {
-      const descriptor = /^url\("([^"]+)"\) format\("(woff2?|truetype)"\)$/.exec(item.trim());
-      const url = descriptor && theme.katex.get(descriptor[1]);
-      if (!url) throw new UserFacingError("A local math font file is missing.");
-      return `url(${JSON.stringify(url)}) format("${descriptor[2]}")`;
-    });
-    face.style.setProperty("src", sources.join(", "));
-  }
-  const fonts = new doc.defaultView!.CSSStyleSheet();
-  fonts.replaceSync(theme.fonts);
-  doc.adoptedStyleSheets = [sheet, fonts];
-}
+declare const __PEERPEDIA_THEME__: string;
 
 /** Only the host can write into the frame. Styles come from the local theme or strictly validated embedded diagram fonts. */
 export class PreviewReader {
   private article?: HTMLElement;
-  private diagramFonts?: CSSStyleSheet;
+  private diagramFonts?: HTMLStyleElement;
   private page?: RenderPage;
   private anchor: string | null = null;
-  private anchoredScroll = 0;
-  private anchorExact = false;
 
-  constructor(frame: HTMLIFrameElement, theme: PreviewTheme, css: string, link: (value: string) => void, unavailable: () => void) {
+  constructor(frame: HTMLIFrameElement, link: (value: string) => void) {
     frame.setAttribute("sandbox", "allow-same-origin");
     frame.addEventListener("load", (): void => {
       const doc = frame.contentDocument;
       const article = doc?.querySelector("article");
       if (!doc || !article) return;
       this.article = article;
-      try {
-        installTheme(doc, theme, css);
-        this.diagramFonts = new doc.defaultView!.CSSStyleSheet();
-        doc.adoptedStyleSheets = [...doc.adoptedStyleSheets, this.diagramFonts];
-      }
-      catch { unavailable(); return; }
+      doc.head.appendChild(doc.createElement("style")).textContent = __PEERPEDIA_THEME__;
+      this.diagramFonts = doc.head.appendChild(doc.createElement("style"));
       article.addEventListener("click", (event: MouseEvent): void => {
         const anchor = (event.target as Element | null)?.closest?.("a[data-preview-link]");
         if (!anchor) return;
@@ -79,46 +41,34 @@ export class PreviewReader {
     this.page = undefined;
     this.anchor = null;
     this.article?.replaceChildren();
-    this.diagramFonts?.replaceSync("");
+    if (this.diagramFonts) this.diagramFonts.textContent = "";
   }
 
   show(page: RenderPage): void {
     if (page === this.page) return;
+    const preserveScroll = this.page?.id === page.id;
     this.page = page;
-    this.anchor = null;
-    this.paint();
+    if (!preserveScroll) this.anchor = null;
+    this.paint(preserveScroll);
   }
 
-  scroll(id: string | null, exact: boolean = true): boolean {
+  scroll(id: string | null): boolean {
     this.anchor = id;
-    this.anchorExact = exact;
     const doc = this.article?.ownerDocument;
     const target = id ? doc?.getElementById(id) : this.article;
     if (target) {
       target.scrollIntoView({block: "start"});
-      this.anchoredScroll = doc?.scrollingElement?.scrollTop ?? 0;
     }
     return Boolean(target) || !doc;
   }
 
-  /** Determine intent at button-click time, without a scroll listener or a write to the editing pane. */
-  visibleTarget(): ReaderLocation {
-    const doc = this.article?.ownerDocument;
-    if (!doc || !this.page) return {target: null, exact: false};
-    // An explicit reference may land near the bottom of a short page, where its
-    // viewport top cannot reach the target. Remember that anchor until the reader scrolls.
-    if (this.anchor && doc.scrollingElement?.scrollTop === this.anchoredScroll) {
-      const selected = this.page.targets.find((target: SourceTarget): boolean => target.id === this.anchor);
-      if (selected && doc.getElementById(selected.id)) return {target: selected, exact: this.anchorExact};
-    }
-    return viewportTarget(this.page.targets, (id: string): DOMRect | null =>
-      doc.getElementById(id)?.getBoundingClientRect() ?? null);
-  }
-
-  private paint(): void {
+  private paint(preserveScroll: boolean = false): void {
     if (!this.page || !this.article) return;
-    this.diagramFonts?.replaceSync(diagramFontCss(this.page.html));
+    const scroller = this.article.ownerDocument.scrollingElement;
+    const top = scroller?.scrollTop ?? 0;
+    if (this.diagramFonts) this.diagramFonts.textContent = diagramFontCss(this.page.html);
     this.article.replaceChildren(articleFragment(this.article.ownerDocument, sanitizeHTMLToDom(this.page.html)));
-    this.scroll(this.anchor, this.anchorExact);
+    if (preserveScroll && scroller) scroller.scrollTop = top;
+    else this.scroll(this.anchor);
   }
 }

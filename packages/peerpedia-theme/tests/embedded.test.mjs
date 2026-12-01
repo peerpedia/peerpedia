@@ -27,6 +27,15 @@ test("embedded fonts use WOFF2 without removing diagram glyphs", /** @returns {P
     ),
   );
   assert.ok(!theme.css.includes(".ttf"));
+  assert.ok(theme.inlineCss.includes("font-family:tikzjax-cmr10"));
+  assert.ok(theme.inlineCss.includes("data:font/woff2;base64,"));
+  for (const match of theme.inlineCss.matchAll(/url\(([^)]*)\)/g)) {
+    assert.ok(
+      match[1]
+        .replace(/^['"]|['"]$/g, "")
+        .startsWith("data:font/woff2;base64,"),
+    );
+  }
   for (const path of theme.assets.tikz.fonts) {
     const bytes = Buffer.from(theme.resources[path].split(",")[1], "base64");
     assert.equal(bytes.toString("ascii", 0, 4), "wOF2");

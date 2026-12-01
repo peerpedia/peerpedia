@@ -1,3 +1,4 @@
+import { localDocument } from "../src/remote/import";
 import { expect, test } from "vitest";
 import { prepareSubmission, defaultIntent } from "../src/remote/submit";
 import { project, binding, account, origin, details } from "./fixtures/publishing";
@@ -9,7 +10,7 @@ import { type ProjectSnapshot } from "../src/project/types";
 test("freezes initial origin and null base; only an owned open proposal defaults to append", (): void => {
   const request = prepareSubmission(project,null,account,"publish",details);
   expect(request.origin).toBe(origin);
-  expect(JSON.parse(request.payloadJson)).toMatchObject({paper_id:null,base_hash:null,ai_assisted:false,chapters:binding.workingBase.document.chapters});
+  expect(JSON.parse(request.payloadJson)).toMatchObject({paper_id:null,base_hash:null,ai_assisted:false,chapters:localDocument(binding.workingBase).chapters});
   expect((): unknown => prepareSubmission(project,null,account,"publish",details,"https://wrong.invalid")).toThrow();
   expect(defaultIntent(binding,account.username)).toBe("append-pr");
   expect(defaultIntent(binding,"other")).toBe("new-pr");

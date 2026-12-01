@@ -142,6 +142,7 @@ export async function buildBrowserRenderer(
       write: false,
       format: "iife",
       platform: "browser",
+      external: ["worker_threads", "os", "child_process"],
       target: "es2022",
       minify: true,
       alias: aliases,

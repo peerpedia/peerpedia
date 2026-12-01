@@ -1,4 +1,3 @@
-import { nativeFiles } from "./scripts/native-files";
 import { buildBrowserRenderer } from "../packages/peerpedia-renderer/build-browser";
 import { embeddedTheme } from "../packages/peerpedia-theme/scripts/embedded.mjs";
 import { bundleNotices } from "./scripts/bundle-notices";
@@ -33,6 +32,7 @@ const worker = await build({
   target: "es2022",
   minify: production,
   plugins: [bananaMark],
+  external: ["worker_threads", "os", "child_process"],
   write: false,
   metafile: true,
 });
@@ -69,8 +69,8 @@ const plugin = await build({
   sourcemap: production ? false : "inline",
   minify: production,
   plugins: [bananaMark, standaloneInspection],
-  define: { __PEERPEDIA_ANCHORED__: JSON.stringify(nativeFiles()), __PEERPEDIA_LANGUAGE_WORKER__: JSON.stringify(worker.outputFiles[0].text),
-    __PEERPEDIA_RENDERER_WORKER__:JSON.stringify(preview.source), __PEERPEDIA_THEME__:JSON.stringify(theme) },
+  define: { __PEERPEDIA_LANGUAGE_WORKER__: JSON.stringify(worker.outputFiles[0].text),
+    __PEERPEDIA_RENDERER_WORKER__:JSON.stringify(preview.source), __PEERPEDIA_THEME__:JSON.stringify(theme.inlineCss) },
   external: [
     "obsidian", "electron", ...builtinModules,
     "@codemirror/autocomplete", "@codemirror/collab", "@codemirror/commands", "@codemirror/language",

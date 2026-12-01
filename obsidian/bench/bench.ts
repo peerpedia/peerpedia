@@ -1,6 +1,5 @@
 import {
-  analyzeWriting,
-  type SourceAnalysisCache,
+  projectLabels,
 } from "../src/language/analysis";
 import { toPublicationDocument } from "../src/project/publication";
 import type { SourceFile } from "../src/project/types";
@@ -11,16 +10,16 @@ export async function benchmark(): Promise<Record<string, unknown>[]> {
   const results: Record<string, unknown>[] = [];
   for (const count of [1, 8, 32, 64]) {
     const project = makeProject(count);
-    const cache: SourceAnalysisCache = new Map();
+    const path = project.config.chapters?.[0]?.file ?? "paper.md";
     const t0 = performance.now();
-    analyzeWriting(project, cache);
+    projectLabels(project);
     const cold = performance.now() - t0;
     const t1 = performance.now();
-    analyzeWriting(project, cache);
+    projectLabels(project);
     const warm = performance.now() - t1;
     const next = edit(project);
     const t2 = performance.now();
-    const result = analyzeWriting(next, cache);
+    const result = projectLabels(next);
     const changed = performance.now() - t2;
     results.push({
       kind: "analysis",
@@ -32,7 +31,7 @@ export async function benchmark(): Promise<Record<string, unknown>[]> {
       coldMs: Math.round(cold),
       warmMs: Math.round(warm),
       oneChapterEditMs: Math.round(changed),
-      diagnostics: result.analysis.diagnostics.length,
+      labels: result.length,
       hostRssMiB: Math.round(process.memoryUsage().rss / 1048576),
     });
     const client = new BrowserRendererClient();

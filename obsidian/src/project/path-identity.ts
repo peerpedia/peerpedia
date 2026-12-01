@@ -21,3 +21,7 @@ export function isManuscriptPath(path: string, configDir?: string): boolean {
 export function vaultPath(root: string, path: string): string {
   return root ? `${root}/${path}` : path;
 }
+
+export function chapterName(path: string): string {
+  return path.split("/").at(-1)!.replace(/\.md$/i, "").normalize("NFC");
+}

@@ -28,7 +28,11 @@ def _renderer_version(static_url: str) -> str:
     inputs = []
     for package in ("peerpedia-renderer", "bananamark-diagrams"):
         shared = settings.BASE_DIR / "packages" / package
-        inputs.extend(path for path in shared.iterdir() if path.is_file() and path.suffix in {".mjs", ".js", ".json"})
+        inputs.extend(
+            path
+            for path in shared.iterdir()
+            if path.is_file() and path.suffix in {".mjs", ".js", ".json"}
+        )
         inputs.extend(path for path in (shared / "resources").rglob("*") if path.is_file())
     for path in sorted(inputs):
         digest.update(path.relative_to(settings.BASE_DIR).as_posix().encode())

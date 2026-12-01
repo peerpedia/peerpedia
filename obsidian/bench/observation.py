@@ -37,7 +37,6 @@ with TemporaryDirectory(prefix='peerpedia-observation-') as temporary:
           window.diskReads = 0;
           prototype.read = /** @param {string} root @returns {Promise<object>} */ function(root) { window.diskReads++; return original.call(this, root); };
         }''')
-        page.evaluate('''/** @param {string} root @returns {Promise<void>} */ root => app.plugins.getPlugin('peerpedia').updateWritingScope({folders:{[root]:true},files:{}})''', base['PROJECT'])
         base['open_source'](page, f"{base['PROJECT']}/intro.md")
         page.evaluate("app.commands.executeCommandById('peerpedia:manage-paper')")
         page.evaluate("app.commands.executeCommandById('peerpedia:preview-paper')")

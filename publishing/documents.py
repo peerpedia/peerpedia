@@ -40,9 +40,7 @@ def validate(chapters: list[dict[str, str]], bibliography: str = "") -> list[dic
             {"id", "markdown"},
             {"id", "title", "markdown"},
         ):
-            raise ValidationError(
-                "Each chapter needs an id and markdown. Its title comes from its heading."
-            )
+            raise ValidationError("Each chapter needs an id and markdown. The title is optional.")
         if not all(isinstance(value, str) for value in chapter.values()):
             raise ValidationError("Chapter fields must be text.")
         if not ID.fullmatch(chapter["id"]) or chapter["id"].casefold() in seen:

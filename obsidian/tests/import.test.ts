@@ -4,16 +4,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Vault } from "obsidian";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { VaultProjectStore } from "../src/host/vault-store";
-import { AnchoredFiles } from "../src/project/anchored-files";
+import { VaultProjectStore } from "./vault";
+import { VaultFiles } from "../src/project/vault-files";
 import type { ProjectStore } from "../src/project/store";
 import { PeerpediaApi } from "../src/remote/api";
-import { checkProject, checkRemote } from "../src/remote/controller";
+import { checkRemote } from "../src/remote/controller";
 import { importPaper } from "../src/remote/import";
 import type { HttpResponse, RemoteBinding, RemoteTarget } from "../src/remote/types";
-import old from "../../tests/fixtures/publication-protocol/v1.json";
-import earlier from "../../tests/fixtures/publication-protocol/v3.json";
-import current from "../../tests/fixtures/publication-protocol/v4.json";
+import { first as old, previous as earlier, current } from "./fixtures/versions";
+import { rehash } from "./fixtures/publishing";
 
 let vault: string;
 let store: VaultProjectStore;
@@ -42,17 +41,17 @@ beforeEach(async (): Promise<void> => {
 afterEach(async (): Promise<void> => { vi.restoreAllMocks(); await rm(vault,{recursive:true,force:true}); });
 
 test("version-qualified import keeps the exact historical source and records the verified current paper separately", async (): Promise<void> => {
-  const projectStore: ProjectStore = {create:store.create.bind(store),apply:store.apply.bind(store),
-    read:store.read.bind(store),watch:store.watch.bind(store)};
+  const projectStore: ProjectStore = {readBindingVersion:store.readBindingVersion.bind(store),create:store.create.bind(store),apply:store.apply.bind(store),
+    read:store.read.bind(store)};
   await importPaper(target,"historical",api(),projectStore);
   expect(await readFile(join(vault,"historical/paper.md"),"utf8")).toBe(old.markdown);
-  expect(await store.loadBinding("historical")).toMatchObject({origin,paperId:paper,
+  expect((await store.readBindingVersion("historical")).binding).toMatchObject({origin,paperId:paper,
     workingBase:{hash:old.hash},acceptedBase:{hash:current.hash},activePr:null,lastSubmitted:null});
   expect(calls).toEqual(["/api/v1/submissions/" + old.manifest.submission_id + "/", "/api/v1/papers/" + qualifier + "/"]);
 });
-test("chaptered import writes the declared order, exact source bytes and bibliography", async (): Promise<void> => {
+test("chaptered import derives filenames and preserves exact source bytes and bibliography", async (): Promise<void> => {
   const result = await importPaper({kind:"paper",identifier:paper},"chaptered",api(),store);
-  expect(result.config.chapters?.map((ch: {id:string}): string => ch.id)).toEqual(["intro","results"]);
+  expect(result.config.chapters?.map((ch: {file:string}): string => ch.file)).toEqual(["chapters/引言.md","chapters/结果.md"]);
   for (const [i,ch] of result.config.chapters!.entries()) {
     expect(await readFile(join(vault,"chaptered",ch.file),"utf8")).toBe(current.chapters[i].markdown);
   }
@@ -67,9 +66,7 @@ test("refuses every existing target including an empty directory", async (): Pro
 test("a valid snapshot qualified by a different paper fails before any vault write", async (): Promise<void> => {
   const other = structuredClone(old);
   other.manifest.paper_id = "00000000-0000-0000-0000-000000000002";
-  // V1's flat manifest has only scalar fields, so this is Python sorted-key serialization.
-  other.hash = createHash("sha256").update(JSON.stringify(other.manifest,Object.keys(other.manifest).sort())).digest("hex");
-  other.snapshot_identifier = "240229." + other.hash.slice(0,12);
+  rehash(other);
   const client = new PeerpediaApi(origin,{request:async (_origin: string, route: string): Promise<HttpResponse> => {
     calls.push(route);
     const body = route.startsWith("/api/v1/submissions/") ? old : {paper_id:other.manifest.paper_id,paper_identifier:qualifier,current:other};
@@ -96,32 +93,32 @@ test("closing the form while the current response is pending cancels before comm
   expect(await readdir(vault)).toEqual([]);
 });
 test("an interrupted binding commit is reported and recoverable after restart without another request", async (): Promise<void> => {
-  const rename = AnchoredFiles.prototype.rename;
-  vi.spyOn(AnchoredFiles.prototype,"rename").mockImplementation(function(this:AnchoredFiles,from:string,to:string,op:"publish"|"swap"):void {
-    if (to.endsWith("/binding.json")) throw new Error("disk interrupted");
-    rename.call(this,from,to,op);
+  const change = VaultFiles.prototype.change;
+  vi.spyOn(VaultFiles.prototype,"change").mockImplementation(async function(this:VaultFiles,path:string,before:string|null,after:string|null):Promise<void> {
+    if (path.endsWith("/binding.json")) throw new Error("disk interrupted");
+    await change.call(this,path,before,after);
   });
   await expect(importPaper(target,"partial",api(),store)).rejects.toThrow();
   expect(await readFile(join(vault,"partial/paper.md"),"utf8")).toBe(old.markdown);
   vi.restoreAllMocks();
   const reopened = new VaultProjectStore(vault, {} as Pick<Vault,"on"|"offref">);
-  expect(await reopened.readBindingVersion("partial")).toMatchObject({pendingImport:true,binding:null});
+  expect(await reopened.readBindingVersion("partial")).toMatchObject({pendingWrite:true,binding:null});
   await writeFile(join(vault,"partial/paper.md"),"post-interruption local work");
-  await expect(reopened.recoverImport("partial")).rejects.toThrow(/changed/i);
+  await expect(reopened.recoverWrite("partial")).rejects.toThrow(/changed/i);
   expect(await readFile(join(vault,"partial/paper.md"),"utf8")).toBe("post-interruption local work");
   await writeFile(join(vault,"partial/paper.md"),old.markdown);
-  await reopened.recoverImport("partial");
-  expect(await reopened.loadBinding("partial")).toMatchObject({workingBase:{hash:old.hash},acceptedBase:{hash:current.hash}});
+  await reopened.recoverWrite("partial");
+  expect((await reopened.readBindingVersion("partial")).binding).toMatchObject({workingBase:{hash:old.hash},acceptedBase:{hash:current.hash}});
   expect(calls).toHaveLength(2);
 });
 test("an explicit check preserves local edits and working base, and a subsequent hidden/401 failure preserves binding bytes", async (): Promise<void> => {
   await importPaper(target,"edit",api(200,earlier),store);
   await writeFile(join(vault,"edit/paper.md"),"local changes");
-  const check = await checkProject("edit",api(),store);
+  const check = await checkRemote((await store.readBindingVersion("edit")).binding!,api());
   expect(check.current.hash).toBe(current.hash);
   const before = await store.readBindingVersion("edit");
   expect(before.binding).toMatchObject({workingBase:{hash:old.hash},acceptedBase:{hash:earlier.hash}});
-  for (const status of [404,401,503]) await expect(checkProject("edit",api(status),store)).rejects.toThrow(String(status));
+  for (const status of [404,401,503]) await expect(checkRemote(before.binding!,api(status))).rejects.toThrow(String(status));
   expect(await store.readBindingVersion("edit")).toEqual(before);
   expect(await readFile(join(vault,"edit/paper.md"),"utf8")).toBe("local changes");
 });
@@ -133,72 +130,76 @@ test("a missing bound proposal or a mismatched site leaves the project's binding
     submissionId:old.manifest.submission_id,owner:"synthetic",status:"pending"}};
   await store.saveBinding(project.root,withPr,digest);
   const before = await store.readBindingVersion(project.root);
-  await expect(checkProject(project.root,api(),store)).rejects.toThrow(/linked proposal is currently unavailable/i);
+  await expect(checkRemote(before.binding!,api())).rejects.toThrow(/linked proposal is currently unavailable/i);
   expect(await store.readBindingVersion(project.root)).toEqual(before);
   const lastCall = calls.length;
   await expect(checkRemote({...withPr,origin:"https://another.invalid"},api())).rejects.toThrow(/selected site/i);
   expect(calls).toHaveLength(lastCall);
 });
 
-test("a crash immediately after durable import intent resumes offline without a manifest or source journal", async (): Promise<void> => {
-  const sync = AnchoredFiles.prototype.sync;
-  const fault = vi.spyOn(AnchoredFiles.prototype,"sync").mockImplementation(async function(this:AnchoredFiles,path:string):Promise<void> {
-    await sync.call(this,path);
-    if (path === "early/.peerpedia-obsidian" && this.list(path).includes("import-pending.json")) throw new Error("intent durable");
+test("a crash immediately after the shared write intent resumes import offline without manuscript files", async (): Promise<void> => {
+  const file = VaultFiles.prototype.file;
+  const fault = vi.spyOn(VaultFiles.prototype,"file").mockImplementation(async function(this:VaultFiles,path:string,text:string):Promise<void> {
+    await file.call(this,path,text);
+    if (path.endsWith("write-pending.json")) throw new Error("intent saved");
   });
   await expect(importPaper(target,"early",api(),store)).rejects.toThrow();
   expect(await readdir(join(vault,"early"))).toEqual([".peerpedia-obsidian"]);
-  expect(await readdir(join(vault,"early/.peerpedia-obsidian"))).toEqual(["import-pending.json"]);
+  expect(await readdir(join(vault,"early/.peerpedia-obsidian"))).toEqual(["recovery", "write-pending.json"]);
   fault.mockRestore();
   const reopened = new VaultProjectStore(vault,{} as Pick<Vault,"on"|"offref">);
-  await reopened.recoverImport("early");
+  await reopened.recoverWrite("early");
   expect(await readFile(join(vault,"early/paper.md"),"utf8")).toBe(old.markdown);
-  expect(await reopened.loadBinding("early")).toMatchObject({workingBase:{hash:old.hash},acceptedBase:{hash:current.hash}});
+  expect((await reopened.readBindingVersion("early")).binding).toMatchObject({workingBase:{hash:old.hash},acceptedBase:{hash:current.hash}});
   expect(calls).toHaveLength(2);
 });
 
 test("partial chapter recovery checks every present member and native draft before restoring only missing files", async (): Promise<void> => {
-  const rename = AnchoredFiles.prototype.rename;
-  const fault = vi.spyOn(AnchoredFiles.prototype,"rename").mockImplementation(function(this:AnchoredFiles,from:string,to:string,op:"publish"|"swap"):void {
-    if (to === "partial-chapters/chapters/results.md") throw new Error("interrupted second chapter");
-    rename.call(this,from,to,op);
+  const change = VaultFiles.prototype.change;
+  const fault = vi.spyOn(VaultFiles.prototype,"change").mockImplementation(async function(this:VaultFiles,path:string,before:string|null,after:string|null):Promise<void> {
+    if (path === "partial-chapters/chapters/结果.md") throw new Error("interrupted second chapter");
+    await change.call(this,path,before,after);
   });
   const root = "partial-chapters";
   await expect(importPaper({kind:"paper",identifier:paper},root,api(),store)).rejects.toThrow();
   fault.mockRestore();
-  const chapter = join(vault,root,"chapters/intro.md"), missing = join(vault,root,"chapters/results.md");
+  const chapter = join(vault,root,"chapters/引言.md"), missing = join(vault,root,"chapters/结果.md");
   const inode = (await stat(chapter)).ino;
   const exact = current.chapters[0].markdown;
   expect(await readFile(chapter,"utf8")).toBe(exact);
   let drafts: readonly string[] = [];
   const reopened = new VaultProjectStore(vault,{} as Pick<Vault,"on"|"offref">,{
-    buffers:(path: string): readonly string[] => path === root + "/chapters/intro.md" ? drafts : [],
+    buffers:(path: string): readonly string[] => path === root + "/chapters/引言.md" ? drafts : [],
   });
   await writeFile(chapter,"external version");
-  await expect(reopened.recoverImport(root)).rejects.toThrow(/changed/i);
+  await expect(reopened.recoverWrite(root)).rejects.toThrow(/changed/i);
   expect(await readFile(chapter,"utf8")).toBe("external version");
   await expect(stat(missing)).rejects.toMatchObject({code:"ENOENT"});
   await writeFile(chapter,exact);
   drafts = ["unsaved native work"];
-  await expect(reopened.recoverImport(root)).rejects.toThrow(/unsaved changes/i);
+  await expect(reopened.recoverWrite(root)).rejects.toThrow(/unsaved changes/i);
   await expect(stat(missing)).rejects.toMatchObject({code:"ENOENT"});
-  expect(await reopened.loadBinding(root)).toBeNull();
+  expect((await reopened.readBindingVersion(root)).binding).toBeNull();
   drafts = [];
-  await reopened.recoverImport(root);
+  await reopened.recoverWrite(root);
   expect((await stat(chapter)).ino).toBe(inode);
   expect(await readFile(missing,"utf8")).toBe(current.chapters[1].markdown);
   expect(await readFile(join(vault,root,"references.yaml"),"utf8")).toBe(current.bibliography);
-  expect(await reopened.loadBinding(root)).toMatchObject({workingBase:{hash:current.hash}});
+  expect((await reopened.readBindingVersion(root)).binding).toMatchObject({workingBase:{hash:current.hash}});
   expect(calls).toHaveLength(1);
 });
 
-test("remote check refuses to pair its observation with a concurrently replaced binding", async (): Promise<void> => {
+test("remote check never overwrites a concurrent binding commit", async (): Promise<void> => {
   await importPaper(target, "race", api(), store);
-  const save = store.saveBinding.bind(store);
-  vi.spyOn(store, "saveBinding").mockImplementationOnce(async (root: string, binding: RemoteBinding, digest: string | null): Promise<void> => {
-    await save(root, binding, digest);
-    const latest = await store.readBindingVersion(root);
-    await save(root, {...binding, checkedAt:"2000-01-01T00:00:00.000Z"}, latest.digest);
+  const before = await store.readBindingVersion("race");
+  await checkRemote(before.binding!, api());
+  expect(await store.readBindingVersion("race")).toEqual(before);
+  const remote = api();
+  const current = remote.current.bind(remote);
+  vi.spyOn(remote, "current").mockImplementationOnce(async (id: string): ReturnType<typeof current> => {
+    await store.saveBinding("race", {...before.binding!,lastSubmitted:before.binding!.workingBase}, before.digest);
+    return current(id);
   });
-  await expect(checkProject("race", api(), store)).rejects.toThrow(/binding changed/i);
+  await checkRemote(before.binding!, remote);
+  expect((await store.readBindingVersion("race")).binding?.lastSubmitted).toEqual(before.binding!.workingBase);
 });

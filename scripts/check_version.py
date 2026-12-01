@@ -35,7 +35,7 @@ def check() -> None:
     assert lock["packages"][""]["version"] == version, "npm lock root package version"
     plugin = json.loads((ROOT / "manifest.json").read_text())
     plugin_version = plugin["version"]
-    assert plugin_version == version, "Obsidian version differs from VERSION"
+    # The Obsidian package is released independently of the website and CLI.
     for path in (
         "package.json",
         "package-lock.json",
@@ -57,10 +57,12 @@ def check() -> None:
     releases = [
         line for line in (ROOT / "CHANGELOG.md").read_text().splitlines() if line.startswith("## ")
     ]
-    assert releases[0] == f"## {version}", "Current release notes are missing"
+    site_releases = [heading for heading in releases if not heading.startswith("## Obsidian ")]
+    assert site_releases[0] == f"## {version}", "Current website release notes are missing"
+    assert f"## Obsidian {plugin_version}" in releases, "Current Obsidian release notes are missing"
     for path in ("cli/LICENSE", "plugins/peerpedia/LICENSE"):
         assert (ROOT / path).read_bytes() == (ROOT / "LICENSE").read_bytes(), path
-    print(f"Release labels and software licenses agree at {version}.")
+    print(f"Website/CLI {version}, Obsidian {plugin_version}: release labels and licenses agree.")
 
 
 if __name__ == "__main__":

@@ -1,5 +1,16 @@
 # Release notes
 
+## Obsidian 0.1.4
+
+- Reduce maintained plugin production source to 3000 lines, including declarations, CSS and the charged shared changes. Reuse Obsidian, BananaMark, CodeMirror and node-diff3 instead of parallel local implementations.
+- Use filenames as chapter titles and identities, with natural filename ordering. Manage files in Obsidian; use commands instead of a persistent management panel or duplicate chapter list.
+- Keep the existing bibliography YAML format, native source editing, fuzzy reference search and cross-chapter citation-key rename.
+- Use native secret selection/storage and native vault file operations; remove the custom C component. Keep interrupted-write recovery and exact-request submission retries.
+- Keep rendering local and offline, including TikZ, Typst, CeTZ and TikZKit. No account is required for editing or preview.
+- Preserve explicit chapter titles in the shared server renderer so filename-based submissions keep their reviewed titles.
+- **Breaking change:** no migration of old chapter-list configuration, credential references, binding layouts or recovery journals. Finish pending work and back up the old plugin/paper folders before upgrading. Reconnect through the native secret chooser and re-import remote papers into new folders. YAML bibliography source is unchanged. Disconnect unlinks an account without deleting a user-managed secret.
+- Obsidian releases are now versioned independently from the website and CLI. Requires Obsidian Desktop 1.15.1 or newer; native validation uses Apple silicon macOS.
+
 ## 0.1.3
 
 ### Official Obsidian directory candidate

@@ -1,19 +1,18 @@
+import { z } from "zod";
+import { UserFacingError } from "../user-error";
+
 export interface ChapterSpec {
   id: string;
   title: string;
   file: string;
 }
 
-export interface PaperConfig {
-  title: string;
-  authors: string;
-  abstract: string;
-  primary_category: string;
-  secondary_categories: string[];
-  license: string;
-  chapters?: ChapterSpec[];
-  bibliography?: string;
-}
+export const paperSchema = z.strictObject({
+  title: z.string(), authors: z.string(), abstract: z.string(),
+  primary_category: z.string().default(""), secondary_categories: z.array(z.string()).default([]), license: z.string().default(""),
+  bibliography: z.string().optional(),
+});
+export type PaperConfig = z.infer<typeof paperSchema> & {chapters?: ChapterSpec[]};
 
 export interface SourceFile {
   path: string;
@@ -28,18 +27,8 @@ export interface ProjectSnapshot {
   files: readonly SourceFile[];
 }
 
-export interface ProjectIssue {
-  path: string;
-  message: string;
-  severity: "warning" | "error";
-}
-
-export class ProjectReadError extends Error {
-  readonly issue: ProjectIssue;
-
-  constructor(path: string, message: string, readonly kind: "conflict" | "missing" = "conflict") {
-    super(message);
-    this.name = "ProjectReadError";
-    this.issue = { path, message, severity: "error" };
+export class ProjectReadError extends UserFacingError {
+  constructor(readonly path: string, message: string, readonly kind: "conflict" | "missing" = "conflict") {
+    super(`Unable to read "${path}". ${message} Check the source file.`);
   }
 }

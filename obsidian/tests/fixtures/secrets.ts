@@ -1,6 +1,6 @@
-import type { SecretHost } from "../../src/remote/host-credentials";
+import type { SecretStorage } from "obsidian";
 
-export class Secrets implements SecretHost {
+export class Secrets implements Pick<SecretStorage, "getSecret" | "setSecret"> {
   values = new Map<string, string>();
   unavailable = false;
   getSecret(id: string): string | null {

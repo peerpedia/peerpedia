@@ -231,7 +231,7 @@ export function createDocumentRenderer(platform) {
           fence +
           "\n";
       }
-      const title = sourceInfo(page.markdown).title;
+      const title = page.title || sourceInfo(page.markdown).title;
       titles.push(title);
       const sourceKey = platform.hash(source);
       sourceKeys.push(sourceKey);

@@ -1,7 +1,6 @@
 import type { App } from "obsidian";
 import { closeSync, ftruncateSync, mkdirSync, openSync, readFileSync, renameSync, writeFileSync, writeSync } from "node:fs";
 import { join } from "node:path";
-import { HostCredentials, type CredentialReferences } from "../src/remote/host-credentials";
 
 /** Run only in the acceptance harness's disposable vault, never an installed plugin command. */
 export async function probeHost(app: App, root: string): Promise<object> {
@@ -42,14 +41,10 @@ export async function probeHost(app: App, root: string): Promise<object> {
   await app.vault.adapter.write(directory + "/state.json", "replacement written");
   const replacedDirectoryWritten = readFileSync(join(root, directory, "state.json"), "utf8") === "replacement written";
 
-  let references: CredentialReferences = {};
-  const save = async (next: CredentialReferences): Promise<void> => { references = next; };
-  const credentials = new HostCredentials(app.secretStorage, references, save);
-  await credentials.write("https://disposable.invalid", "fixture", "disposable-token");
-  const reloaded = new HostCredentials(app.secretStorage, references, save);
-  const hostSecretRoundTrip = await reloaded.read("https://disposable.invalid", "fixture") === "disposable-token";
-  await reloaded.remove("https://disposable.invalid", "fixture");
-  const hostSecretRemoved = await reloaded.read("https://disposable.invalid", "fixture") === null;
+  app.secretStorage.setSecret("disposable-test-token", "disposable-token");
+  const hostSecretRoundTrip = app.secretStorage.getSecret("disposable-test-token") === "disposable-token";
+  app.secretStorage.setSecret("disposable-test-token", "");
+  const hostSecretRemoved = !app.secretStorage.getSecret("disposable-test-token");
   return {normalWrite,staleReadRejected,oldDescriptorReachesPublishedPath,replacedDirectoryWritten,
-    hostSecretRoundTrip,hostSecretRemoved,credentialPersistence:credentials.persistence("https://disposable.invalid","fixture")};
+    hostSecretRoundTrip,hostSecretRemoved,credentialPersistence:"secret-storage"};
 }

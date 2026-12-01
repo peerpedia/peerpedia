@@ -14,11 +14,10 @@ export async function bundleNotices(inputs: readonly string[], theme: string): P
     const metadata: {name:string;version:string} = JSON.parse(await readFile(join(root,"package.json"),"utf8"));
     const licenses = (await readdir(root)).filter((name:string):boolean=>/^(?:licen[sc]e|copying|notice)(?:[._-]|$)/i.test(name));
     if (!licenses.length) {
-      // boolbase 1.0.0 omits its upstream ISC license file from the npm tarball.
-      const provided = await engineLicense(metadata);
-      const fallback = metadata.name === "boolbase" && metadata.version === "1.0.0" ? "boolbase-1.0.0-LICENSE.txt" : undefined;
-      if (!provided && !fallback) throw new Error("Missing bundled license: " + metadata.name);
-      sections.push(metadata.name + " " + metadata.version + "\n" + (provided ?? await readFile(join("licenses",fallback!),"utf8")));
+      const fallback = join("licenses", metadata.name.replaceAll("/", "-") + "-" + metadata.version + "-LICENSE.txt");
+      const provided = await engineLicense(metadata) ?? await readFile(fallback, "utf8").catch((): null => null);
+      if (!provided) throw new Error("Missing bundled license: " + metadata.name);
+      sections.push(metadata.name + " " + metadata.version + "\n" + provided);
     }
     for (const name of licenses) sections.push(metadata.name + " " + metadata.version + "\n" + await readFile(join(root,name),"utf8"));
   }

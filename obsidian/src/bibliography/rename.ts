@@ -1,194 +1,64 @@
+import { ChangeSet, Text, type ChangeSpec } from "@codemirror/state";
 import { UserFacingError } from "../user-error";
-import type { Diagnostic } from "../language/diagnostics";
-import { inlineReferences, isValidLabel, scanBibliography, scanChapter, type LabelTarget, type Range, type Reference } from "../language/index";
+import { inlineReferences, isValidLabel, scanLabels, scanChapter, type Reference } from "../language/index";
 import { projectMembers } from "../project/members";
 import type { FileChange } from "../project/store";
 import type { ProjectSnapshot, SourceFile } from "../project/types";
-import {
-  readEntries, renameEntry, rewriteBibliographyProse, type BibliographyEntry, type BibliographyProse,
-} from "./document";
+import { readEntries, renameEntry, rewriteBibliographyProse, type BibliographyEntry } from "./document";
 
-interface CitationReference extends Reference {
-  entry?: string;
-  field?: BibliographyProse["field"];
-  version?: number;
-}
+export interface CitationRename { changes: readonly FileChange[]; count: number }
 
-export interface CitationUse extends CitationReference {
-  path: string;
-  line: number;
-  column: number;
-}
-
-export interface CitationRename {
-  changes: readonly FileChange[];
-  references: readonly CitationUse[];
-}
-
-interface ChapterScan {
-  file: SourceFile;
-  references: Reference[];
-  bibliographies: Range[];
-}
-
-interface Edit extends Range {
-  text: string;
-}
-
-function bibliography(project: ProjectSnapshot): SourceFile {
-  const file = project.files.find((item: SourceFile): boolean => item.path === project.config.bibliography);
-  if (!file) throw new UserFacingError("The shared bibliography file is missing.");
-  return file;
-}
-
-function entry(file: SourceFile, key: string): BibliographyEntry {
-  const found = readEntries(file.text).find((item: BibliographyEntry): boolean => item.key === key);
-  if (!found) throw new UserFacingError(`Entry "${key}" was not found.`);
-  return found;
-}
-
-function scanChapters(project: ProjectSnapshot): { labels: LabelTarget[]; chapters: ChapterScan[] } {
-  const labels: LabelTarget[] = [];
-  const chapters: ChapterScan[] = [];
-  for (const path of projectMembers(project.config).slice(1)) {
-    if (path === project.config.bibliography) continue;
+/** One scan feeds collision checks, Markdown edits and YAML prose updates. */
+export function previewCitationRename(project: ProjectSnapshot, from: string, to: string): CitationRename {
+  const bibliography = project.files.find((file: SourceFile): boolean => file.path === project.config.bibliography);
+  if (!bibliography) throw new UserFacingError("The shared bibliography file is missing.");
+  if (!readEntries(bibliography.text).some((item: BibliographyEntry): boolean => item.key === from))
+    throw new UserFacingError(`Entry "${from}" was not found.`);
+  const oldKey = from.normalize("NFC"), newKey = to.normalize("NFC");
+  if (!isValidLabel(newKey) || newKey.startsWith("-")) throw new UserFacingError("Enter a valid citation key.");
+  if (from === to) throw new UserFacingError("Enter a different citation key.");
+  const scanned = projectMembers(project.config).slice(1).map((path: string): {
+    file: SourceFile; scan: ReturnType<typeof scanChapter>;
+  } => {
     const file = project.files.find((item: SourceFile): boolean => item.path === path);
     if (!file) throw new UserFacingError(`The manuscript file "${path}" was not found.`);
-    const scanned = scanChapter(file.text, path);
-    if (scanned.diagnostics.some((issue: Diagnostic): boolean => issue.code === "bibliography-yaml")) {
-      throw new UserFacingError(`Fix the unreadable inline bibliography in "${path}" first.`);
-    }
-    labels.push(...scanned.labels);
-    chapters.push({ file, references: scanned.references, bibliographies: scanned.bibliographies });
-  }
-  return { labels, chapters };
-}
-
-function locateUses(file: SourceFile, references: CitationReference[]): CitationUse[] {
-  references.sort((left: CitationReference, right: CitationReference): number => left.from - right.from);
-  let line = 1;
-  let lineStart = 0;
-  let lineEnd = file.text.indexOf("\n");
-  return references.map((reference: CitationReference): CitationUse => {
-    while (lineEnd >= 0 && lineEnd < reference.from) {
-      line++;
-      lineStart = lineEnd + 1;
-      lineEnd = file.text.indexOf("\n", lineStart);
-    }
-    return { ...reference, path: file.path, line, column: reference.from - lineStart + 1 };
+    const scan = file === bibliography ? {...scanLabels(file.text, path, true), references: [], bibliographies: []} : scanChapter(file.text, path);
+    if (scan.error) throw new UserFacingError(`Fix the BananaMark syntax in "${path}" first.`);
+    return {file, scan};
   });
-}
-
-function referenceKeyRange(source: string, reference: Reference): Range {
-  const braced = source.startsWith("{@", reference.from);
-  let from = reference.from + (braced ? 2 : 1);
-  const to = braced ? reference.to - 1 : reference.to;
-  if (source[from] === "-" && source.slice(from + 1, to).normalize("NFC") === reference.key) from++;
-  return { from, to };
-}
-
-function applyEdits(source: string, edits: Edit[]): string {
-  edits.sort((left: Edit, right: Edit): number => right.from - left.from);
-  let result = source;
-  for (const { from, to, text } of edits) result = result.slice(0, from) + text + result.slice(to);
-  return result;
-}
-
-function normalizedProse(value: string): { text: string; sourceOffset: (offset: number) => number } {
-  const trimmed = value.trim();
-  const leading = value.length - value.trimStart().length;
-  const gaps: { after: number; removed: number }[] = [];
-  let removed = 0;
-  // Match BananaMark's prose whitespace normalization and retain a map back
-  // to the decoded YAML scalar, before the scalar is written in its own style.
-  const text = trimmed.replace(/\s+/gu, (space: string, offset: number): string => {
-    const after = offset - removed + 1;
-    removed += space.length - 1;
-    if (space.length > 1) gaps.push({ after, removed });
-    return " ";
-  });
-  return {
-    text,
-    sourceOffset(offset: number): number {
-      let low = 0;
-      let high = gaps.length;
-      while (low < high) {
-        const mid = Math.floor((low + high) / 2);
-        if (gaps[mid].after <= offset) low = mid + 1;
-        else high = mid;
-      }
-      return leading + offset + (gaps[low - 1]?.removed ?? 0);
-    },
-  };
-}
-
-function proseUses(
-  source: string, offset: number, keys: ReadonlySet<string>, references: CitationReference[], newKey: string,
-): string {
-  return rewriteBibliographyProse(source, (field: BibliographyProse): string => {
-    const normalized = normalizedProse(field.value);
-    const edits: Edit[] = [];
-    for (const use of inlineReferences(normalized.text)) {
-      if (!keys.has(use.key)) continue;
-      // YAML escaping/folding can move a decoded character within the token.
-      // The preview identifies the original field span and the entry/version.
-      references.push({
-        key: use.key, from: field.from + offset, to: field.to + offset,
-        entry: field.entry, field: field.field, version: field.version,
-      });
-      const { from, to } = referenceKeyRange(normalized.text, use);
-      edits.push({ from: normalized.sourceOffset(from), to: normalized.sourceOffset(to), text: newKey });
-    }
-    return applyEdits(field.value, edits);
-  });
-}
-
-function searchChapters(chapters: ChapterScan[], keys: ReadonlySet<string>, newKey: string): CitationRename {
-  const changes: FileChange[] = [];
-  const references: CitationUse[] = [];
-  for (const { file, references: chapterRefs, bibliographies } of chapters) {
-    const matches: CitationReference[] = chapterRefs.filter((item: Reference): boolean => keys.has(item.key));
-    const edits = matches.map((item: Reference): Edit =>
-      ({ ...referenceKeyRange(file.text, item), text: newKey }));
-    for (const { from, to } of bibliographies) {
-      const yaml = file.text.slice(from, to);
-      const after = proseUses(yaml, from, keys, matches, newKey);
-      if (after !== yaml) edits.push({ from, to, text: after });
-    }
-    references.push(...locateUses(file, matches));
-    if (edits.length) changes.push({ path: file.path, beforeDigest: file.digest, afterText: applyEdits(file.text, edits) });
-  }
-  return { changes, references };
-}
-
-function checkedKey(key: string): string {
-  const normalized = key.normalize("NFC");
-  // Leading "-" is an operator in bare/braced citations.
-  if (!isValidLabel(normalized) || normalized.startsWith("-")) throw new UserFacingError("Enter a valid citation key.");
-  return normalized;
-}
-
-export function previewCitationRename(project: ProjectSnapshot, from: string, to: string): CitationRename {
-  const file = bibliography(project);
-  entry(file, from);
-  const oldKey = from.normalize("NFC");
-  const newKey = checkedKey(to);
-  if (from === to) throw new UserFacingError("Enter a different citation key.");
-  const { labels, chapters } = scanChapters(project);
-  labels.push(...scanBibliography(file.text, file.path).labels);
-  const oldLabels = labels.filter((item: LabelTarget): boolean => item.key === oldKey);
-  if (oldLabels.length !== 1) throw new UserFacingError(`Citation key "${from}" has multiple definitions or could not be located.`);
-  if (oldKey !== newKey && labels.some((item: LabelTarget): boolean => item.key === newKey)) {
+  const labels = scanned.flatMap((item: typeof scanned[number]): typeof item.scan.labels => item.scan.labels);
+  if (labels.filter((item: typeof labels[number]): boolean => item.key === oldKey).length !== 1)
+    throw new UserFacingError(`Citation key "${from}" has multiple definitions or could not be located.`);
+  if (oldKey !== newKey && labels.some((item: typeof labels[number]): boolean => item.key === newKey))
     throw new UserFacingError(`Citation key "${to}" already exists.`);
+  let count = 0;
+  const edits = (source: string, references: readonly Reference[]): ChangeSpec[] => references
+    .filter((reference: Reference): boolean => reference.key === oldKey)
+    .map((reference: Reference): ChangeSpec => {
+      const braced = source.startsWith("{@", reference.from);
+      let start = reference.from + (braced ? 2 : 1);
+      const end = reference.to - Number(braced);
+      if (source[start] === "-" && source.slice(start + 1, end).normalize("NFC") === reference.key) start++;
+      count++;
+      return {from: start, to: end, insert: to};
+    });
+  const apply = (source: string, changes: ChangeSpec[]): string =>
+    ChangeSet.of(changes, source.length).apply(Text.of(source.split("\n"))).toString();
+  const prose = (source: string): string => rewriteBibliographyProse(source,
+    (value: string): string => apply(value, edits(value, inlineReferences(value))));
+  const changes: FileChange[] = [];
+  for (const {file, scan} of scanned) {
+    let afterText: string;
+    if (file === bibliography) afterText = renameEntry(prose(file.text), from, to);
+    else {
+      const replacements = edits(file.text, scan.references);
+      for (const {from: start, to: end} of scan.bibliographies) {
+        const source = file.text.slice(start, end), insert = prose(source);
+        if (source !== insert) replacements.push({from: start, to: end, insert});
+      }
+      afterText = apply(file.text, replacements);
+    }
+    if (afterText !== file.text) changes.push({path: file.path, beforeDigest: file.digest, afterText});
   }
-  const keys = new Set([oldKey]);
-  const { changes, references } = searchChapters(chapters, keys, to);
-  const shared: CitationReference[] = [];
-  const yaml = proseUses(file.text, 0, keys, shared, to);
-  const bibliographyChange = { path: file.path, beforeDigest: file.digest, afterText: renameEntry(yaml, from, to) };
-  return { changes: [bibliographyChange, ...changes], references: [...references, ...locateUses(file, shared)] };
-}
-
-export function planCitationRename(project: ProjectSnapshot, from: string, to: string): readonly FileChange[] {
-  return previewCitationRename(project, from, to).changes;
+  return {changes, count};
 }

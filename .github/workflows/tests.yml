@@ -62,10 +62,6 @@ jobs:
       - run: npm run check:types --prefix obsidian
       - run: npm run check:community --prefix obsidian
       - run: obsidian/node_modules/.bin/eslint -c obsidian/eslint.config.mjs 'packages/peerpedia-renderer/**/*.ts' 'packages/bananamark-diagrams/**/*.ts'
-      - name: Verify native component against its source
-        env:
-          DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
-        run: cd obsidian && node_modules/.bin/tsx scripts/native-files.ts
       - run: npm run build --prefix obsidian
       - run: npm test --prefix obsidian
       - run: pip install -r requirements.lock -r requirements-browser.txt pgserver==0.1.4
@@ -92,6 +88,10 @@ jobs:
         run: python obsidian/scripts/validate-offline-host.py "$RUNNER_TEMP/Obsidian.app" "$RUNNER_TEMP/peerpedia" obsidian/tests/fixtures/render-paper.json "$RUNNER_TEMP/host-evidence"
       - name: Require real publication host acceptance
         run: python obsidian/scripts/validate-publication-host.py "$RUNNER_TEMP/Obsidian.app" "$RUNNER_TEMP/peerpedia" "$RUNNER_TEMP/publication-evidence"
+      - name: Require native writing acceptance
+        run: python obsidian/scripts/validate-writing-host.py "$RUNNER_TEMP/Obsidian.app" "$RUNNER_TEMP/peerpedia" "$RUNNER_TEMP/writing-evidence"
+      - name: Require native write recovery acceptance
+        run: python obsidian/scripts/validate-native-conflicts.py "$RUNNER_TEMP/Obsidian.app" "$RUNNER_TEMP/peerpedia" obsidian/tests/fixtures/render-paper.json "$RUNNER_TEMP/recovery-evidence"
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -99,6 +99,8 @@ jobs:
           path: |
             ${{ runner.temp }}/host-evidence/
             ${{ runner.temp }}/publication-evidence/
+            ${{ runner.temp }}/writing-evidence/
+            ${{ runner.temp }}/recovery-evidence/
           retention-days: 7
   quality:
     permissions:

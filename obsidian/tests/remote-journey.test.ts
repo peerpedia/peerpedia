@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { Vault } from "obsidian";
 import { afterAll, beforeAll, expect, test } from "vitest";
-import { VaultProjectStore } from "../src/host/vault-store";
+import { VaultProjectStore } from "./vault";
 import { newPaper, configChange } from "../src/project/management";
 import { toPublicationDocument } from "../src/project/publication";
 import { renderRequest } from "../renderer/render-request";
@@ -13,8 +13,7 @@ import type { RenderService } from "../src/preview/browser-renderer-client";
 import type { RenderRequest, RenderResponse } from "../renderer/protocol";
 import { PeerpediaApi } from "../src/remote/api";
 import { importPaper } from "../src/remote/import";
-import { checkProject, SubmissionController } from "../src/remote/controller";
-import { HostCredentials } from "../src/remote/host-credentials";
+import { checkRemote, SubmissionController } from "../src/remote/controller";
 import { Secrets } from "./fixtures/secrets";
 import { applyMerge, planMergedFiles, prepareMerge, resolveMerge } from "../src/remote/merge";
 import type { SubmissionIntent } from "../src/remote/submit";
@@ -46,9 +45,9 @@ async function journey(site: JourneySite, dropResponse: boolean): Promise<void> 
   const root = "论文 📝";
   const events = {} as Pick<Vault, "on" | "offref">;
   let store = new VaultProjectStore(vault, events);
-  const credentials = new HostCredentials(new Secrets(), {}, async (): Promise<void> => {});
-  const identity = {origin: site.origin, username: site.username};
-  await credentials.write(site.origin, site.username, site.token);
+  const credentials = new Secrets();
+  const identity = {origin: site.origin, username: site.username, secret: "fixture"};
+  credentials.setSecret(identity.secret, site.token);
   const wire = new NodeTransport(site.origin);
   const statuses: number[] = [];
   const posts: {key: string; body: string}[] = [];
@@ -70,7 +69,7 @@ async function journey(site: JourneySite, dropResponse: boolean): Promise<void> 
   }
   const api = new PeerpediaApi(site.origin, transport);
   function controller(): SubmissionController {
-    return new SubmissionController(store, (): AccountIdentity => identity, credentials, transport, renderer.render.bind(renderer));
+    return new SubmissionController(store, (): AccountIdentity => identity, (id: string): string | null => credentials.getSecret(id), transport, renderer.render.bind(renderer));
   }
   let submit = controller();
   const signal = new AbortController().signal;
@@ -79,18 +78,17 @@ async function journey(site: JourneySite, dropResponse: boolean): Promise<void> 
     expect(context.intent).toBe(intent);
     const review = await manual((): ReturnType<typeof submit.review> => submit.review(root, intent,
       {explanation, aiAssisted: false}, signal));
-    expect(review.pages).toHaveLength(2);
-    expect(review.pages[0].html).toContain("katex");
+    expect(review.request.sourceRevision).toBe(review.project.revision);
     return manual((): ReturnType<typeof submit.confirm> => submit.confirm(review, (): boolean => true));
   }
 
   const project = await store.create(root, newPaper("  新论文 🧪  ", true));
-  const proof = {id: "proof", title: "Proof", file: "chapters/proof.md"};
+  const proof = {id: "proof", title: "Proof", file: "chapters/Proof.md"};
   const metadata = {...project.config, authors: "A. Author", abstract: "Integration fixture.",
     primary_category: "math.AG", license: "CC-BY-4.0", chapters: [...project.config.chapters!, proof]};
   await store.apply(root, project.revision, [configChange(project, metadata),
     {path: proof.file, beforeDigest: null, afterText: "# Proof\n\nSecond chapter.\n"}]);
-  const introPath = join(vault, root, "chapters/intro.md");
+  const introPath = join(vault, root, "chapters/Introduction.md");
   const proofPath = join(vault, root, proof.file);
   await appendFile(introPath, "\n外部编辑 Café 😀 and $x^2$.\n");
   const offline = await store.read(root);
@@ -104,10 +102,10 @@ async function journey(site: JourneySite, dropResponse: boolean): Promise<void> 
   expect(first.publicId).toMatch(/^\d{6}\.[a-f0-9]+$/u);
   let quiet = calls;
   await appendFile(proofPath, "\nProposed revision.\n");
-  expect(await store.loadBinding(root)).toMatchObject({acceptedBase: {hash: first.hash}});
+  expect((await store.readBindingVersion(root)).binding).toMatchObject({acceptedBase: {hash: first.hash}});
   expect(calls).toBe(quiet);
   const proposal = await submitEdit("new-pr", "Add a proof.");
-  const prId = (await store.loadBinding(root))!.activePr!.id;
+  const prId = ((await store.readBindingVersion(root)).binding)!.activePr!.id;
   quiet = calls;
   await appendFile(proofPath, "\nAdditional lemma.\n");
   expect(calls).toBe(quiet);
@@ -119,7 +117,7 @@ async function journey(site: JourneySite, dropResponse: boolean): Promise<void> 
     await appendFile(introPath, "\nLocal change after uncertain delivery.\n");
     store = new VaultProjectStore(vault, events);
     submit = controller();
-    const pending = await store.submissions.pending(root);
+    const pending = (await store.submissions.pending(root))?.request ?? null;
     expect(pending?.intent).toBe("append-pr");
     expect(calls).toBe(quiet);
     appended = await manual((): ReturnType<typeof submit.retry> => submit.retry(root, pending!));
@@ -136,39 +134,32 @@ async function journey(site: JourneySite, dropResponse: boolean): Promise<void> 
   const version = await store.readBindingVersion(historical.root);
   expect(version.binding).toMatchObject({workingBase:{hash:proposal.hash},activePr:null,
     proposalSource:{id:prId,number:1,snapshot:{hash:proposal.hash}}});
-  const observed = await manual((): ReturnType<typeof checkProject> => checkProject(historical.root,api,store));
+  const observed = await manual(async (): ReturnType<typeof checkRemote> => checkRemote((await store.readBindingVersion(historical.root)).binding!,api));
   expect(observed.activePr).toMatchObject({id:prId,submissionId:appended.submissionId,hash:appended.hash,status:"pending"});
-  const beforeLegacy = await store.readBindingVersion(historical.root);
-  const legacy = {...beforeLegacy.binding!};
-  delete legacy.proposalSource;
-  await store.saveBinding(historical.root,legacy,beforeLegacy.digest);
-  const legacyCheck = await manual((): ReturnType<typeof checkProject> => checkProject(historical.root,api,store));
-  expect(legacyCheck.activePr).toEqual(observed.activePr);
-  expect(await store.loadBinding(historical.root)).toEqual({...legacy,checkedAt:legacyCheck.checkedAt});
   quiet = calls;
   await site.accept(appended.submissionId);
   await appendFile(proofPath, "\nUnsubmitted after acceptance.\n");
   const retained = await readFile(proofPath, "utf8");
-  expect(await store.loadBinding(root)).toMatchObject({acceptedBase: {hash: first.hash}, lastSubmitted: {hash: appended.hash}});
+  expect((await store.readBindingVersion(root)).binding).toMatchObject({acceptedBase: {hash: first.hash}, lastSubmitted: {hash: appended.hash}});
   expect(calls).toBe(quiet);
-  const check = await manual((): ReturnType<typeof checkProject> => checkProject(root, api, store));
+  const check = await manual(async (): ReturnType<typeof checkRemote> => checkRemote((await store.readBindingVersion(root)).binding!,api));
   expect(check).toMatchObject({current: {hash: appended.hash, status: "accepted"}, activePr: {id: prId, status: "accepted"}});
-  const closed = await manual((): ReturnType<typeof checkProject> => checkProject(historical.root,api,store));
+  const closed = await manual(async (): ReturnType<typeof checkRemote> => checkRemote((await store.readBindingVersion(historical.root)).binding!,api));
   expect(closed.activePr).toMatchObject({id:prId,status:"accepted",hash:appended.hash});
   const draft = await store.read(root);
   const comparison = await manual((): ReturnType<typeof prepareMerge> => prepareMerge(draft, "accepted", store, api));
   quiet = calls;
-  expect(comparison.result.conflicts).toEqual([]);
-  const changes = planMergedFiles(draft, resolveMerge(comparison.result, {}));
+  expect(comparison.result.conflict).toBe(false);
+  const changes = comparison.result.source;
   expect(calls).toBe(quiet);
-  await manual((): ReturnType<typeof applyMerge> => applyMerge(draft, changes, comparison.check, store, api));
+  await manual((): ReturnType<typeof applyMerge> => applyMerge(comparison,changes, store));
   expect(await readFile(proofPath, "utf8")).toBe(retained);
-  expect(await store.loadBinding(root)).toMatchObject({workingBase: {hash: appended.hash}, acceptedBase: {hash: appended.hash}});
+  expect((await store.readBindingVersion(root)).binding).toMatchObject({workingBase: {hash: appended.hash}, acceptedBase: {hash: appended.hash}});
   const next = await submitEdit("new-pr", "Submit later local work.");
   expect(next.manifest.base_hash).toBe(appended.hash);
   expect(next.document.chapters[1].markdown).toBe(retained);
   if (dropResponse) expect(next.document.markdown).toContain("Local change after uncertain delivery.");
-  expect((await store.loadBinding(root))!.activePr!.id).not.toBe(prId);
+  expect(((await store.readBindingVersion(root)).binding)!.activePr!.id).not.toBe(prId);
   expect(statuses).toEqual(dropResponse ? [201, 201, 200, 201] : [201, 201, 201, 201]);
   // Independently exercise the real service's error responses and replay rules.
   await expect(manual((): ReturnType<typeof api.me> => api.me("expired-fixture-token"))).rejects.toMatchObject({status: 401});

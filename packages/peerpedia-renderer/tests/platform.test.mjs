@@ -108,3 +108,34 @@ test("preflight checks mixed diagram engines and complete text before compilatio
     /32 KiB/,
   );
 });
+
+test("explicit filename titles override headings and survive renderer cache reuse", /** @returns {Promise<void>} */ async () => {
+  const render = createDocumentRenderer({ hash });
+  const first = await render({
+    pages: [
+      { id: "chapter", title: "Filename", markdown: "# Body heading\n\nText" },
+    ],
+  });
+  assert.equal(first.pages[0].title, "Filename");
+  assert.equal(
+    first.targets.find(
+      /** @param {{kind:string}} item @returns {boolean} */ (item) =>
+        item.kind === "chapter",
+    ).text,
+    "Filename",
+  );
+  const second = await render({
+    pages: [
+      { id: "chapter", title: "Renamed", markdown: "# Body heading\n\nText" },
+    ],
+  });
+  assert.equal(second.pages[0].title, "Renamed");
+  const plain = await render({
+    pages: [{ id: "plain", title: "No heading required", markdown: "Text" }],
+  });
+  assert.equal(plain.pages[0].title, "No heading required");
+  const fallback = await render({
+    pages: [{ id: "legacy", markdown: "# Legacy title\n\nText" }],
+  });
+  assert.equal(fallback.pages[0].title, "Legacy title");
+});

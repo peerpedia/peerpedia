@@ -1,7 +1,5 @@
-import { setTimeout, clearTimeout } from "node:timers";
 import { UserFacingError } from "../user-error";
-import * as http from "node:http";
-import * as https from "node:https";
+import axios from "axios";
 import type { HttpResponse, Transport } from "./types";
 
 const limit = 12 * 1024 * 1024;
@@ -43,39 +41,21 @@ export class NodeTransport implements Transport {
     }
     const url = new URL(route, base);
     if (url.origin !== origin) throw new TransportError("destination");
-    return new Promise<HttpResponse>((resolve: (value: HttpResponse) => void, reject: (error: Error) => void): void => {
-      let pending: http.ClientRequest;
-      const fail = (code: keyof typeof messages): void => {
-        clearTimeout(timer);
-        reject(new TransportError(code));
-        pending?.destroy();
-      };
-      const timer = setTimeout((): void => fail("timeout"), 30_000);
-      try {
-        pending = (secure ? https : http).request(url, {method, headers, agent:false}, (response: http.IncomingMessage): void => {
-          response.on("error", (): void => fail("network"));
-          const status = response.statusCode ?? 0;
-          if (status >= 300 && status < 400) { fail("redirect"); return; }
-          if (Number(response.headers["content-length"]) > limit) { fail("size"); return; }
-          const chunks: Buffer[] = [];
-          let size = 0;
-          response.on("data", (chunk: Buffer): void => {
-            size += chunk.length;
-            if (size > limit) { fail("size"); return; }
-            chunks.push(chunk);
-          });
-          response.on("end", (): void => {
-            clearTimeout(timer);
-            const fields: Record<string,string> = Object.create(null);
-            for (const [name, value] of Object.entries(response.headers)) {
-              if (value !== undefined) fields[name] = Array.isArray(value) ? value.join(", ") : value;
-            }
-            resolve({status, headers:fields, body:Buffer.concat(chunks,size)});
-          });
-        });
-        pending.on("error", (): void => fail("network"));
-        pending.end(body);
-      } catch { fail("network"); }
-    });
+    try {
+      const response = await axios.request<Buffer>({
+        url: url.href, method, headers, data: body ? Buffer.from(body) : undefined,
+        adapter: "http", proxy: false, responseType: "arraybuffer", maxRedirects: 0,
+        maxContentLength: limit, signal: AbortSignal.timeout(30_000), validateStatus: (): boolean => true,
+      });
+      if (response.status >= 300 && response.status < 400) throw new TransportError("redirect");
+      return {status: response.status, headers: {}, body: response.data};
+    } catch (error: unknown) {
+      if (error instanceof TransportError) throw error;
+      if (axios.isAxiosError(error)) {
+        if (error.code === "ERR_CANCELED") throw new TransportError("timeout");
+        if (error.message.includes("maxContentLength")) throw new TransportError("size");
+      }
+      throw new TransportError("network");
+    }
   }
 }
