@@ -1,3 +1,4 @@
+import { inspectChapter } from "../../../editor/chapter-title.js";
 import { UserFacingError } from "../user-error";
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual as equal } from "node:util";
@@ -35,7 +36,8 @@ function formText(value: string): string {
 
 export function publication(project: ProjectSnapshot): PublicationDocument {
   const doc = toPublicationDocument(project);
-  return {...doc,title:formText(doc.title),authors:formText(doc.authors),abstract:formText(doc.abstract)};
+  return {...doc,title:formText(doc.title),authors:formText(doc.authors),abstract:formText(doc.abstract),
+    chapters:doc.chapters.map((chapter: PublicationDocument["chapters"][number]): PublicationDocument["chapters"][number] => ({...chapter,title:inspectChapter(chapter.markdown).title}))};
 }
 
 /** Requests are created here and persisted inside the checksummed submission record. */

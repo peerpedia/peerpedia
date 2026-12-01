@@ -83,7 +83,7 @@ async function journey(site: JourneySite, dropResponse: boolean): Promise<void> 
   }
 
   const project = await store.create(root, newPaper("  新论文 🧪  ", true));
-  const proof = {id: "proof", title: "Proof", file: "chapters/Proof.md"};
+  const proof = {id: "proof", title: "Proof", file: "chapters/Proof draft.md"};
   const metadata = {...project.config, authors: "A. Author", abstract: "Integration fixture.",
     primary_category: "math.AG", license: "CC-BY-4.0", chapters: [...project.config.chapters!, proof]};
   await store.apply(root, project.revision, [configChange(project, metadata),
@@ -93,7 +93,7 @@ async function journey(site: JourneySite, dropResponse: boolean): Promise<void> 
   await appendFile(introPath, "\n外部编辑 Café 😀 and $x^2$.\n");
   const offline = await store.read(root);
   const preview = await renderer.render({id: "offline", revision: offline.revision, document: toPublicationDocument(offline)}, signal);
-  expect(preview).toMatchObject({pages: [{html: expect.stringContaining("外部编辑")}, {title: "Proof"}]});
+  expect(preview).toMatchObject({pages: [{html: expect.stringContaining("外部编辑")}, {title: "Proof draft"}]});
   expect(calls).toBe(0);
 
   const first = await submitEdit("publish", "  Initial publication.  ");
