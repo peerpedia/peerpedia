@@ -1,0 +1,36 @@
+name: Build verified release images
+on:
+  push:
+    branches: [codex/obsidian-014-server-images]
+    paths: [.github/workflows/release-images.yml]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: 15a0641a88ef568ef72eb70c2230a9c1dc1e1ce3
+      - name: Require every release gate on the exact main commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python -c 'from scripts.deploy import verified_release; print(verified_release("15a0641a88ef568ef72eb70c2230a9c1dc1e1ce3"))'
+      - name: Build the approved source outside production
+        run: |
+          docker build --target content-renderer -t peerpedia-renderer:release-15a0641a88ef .
+          docker build --target app -t peerpedia-web:release-15a0641a88ef .
+          docker image inspect peerpedia-renderer:release-15a0641a88ef peerpedia-web:release-15a0641a88ef > release-images.json
+          docker save peerpedia-renderer:release-15a0641a88ef peerpedia-web:release-15a0641a88ef | gzip -1 > release-images.tar.gz
+          sha256sum release-images.tar.gz > release-images.tar.gz.sha256
+      - uses: actions/upload-artifact@v7
+        with:
+          name: verified-server-images-15a0641a88ef
+          path: |
+            release-images.tar.gz
+            release-images.tar.gz.sha256
+            release-images.json
+          compression-level: 0
+          retention-days: 3
