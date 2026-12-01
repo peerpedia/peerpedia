@@ -2,7 +2,7 @@
 
 ## Obsidian 0.1.4
 
-- Reduce maintained plugin production source to 3000 lines, including declarations, CSS and the charged shared changes. Reuse Obsidian, BananaMark, CodeMirror and node-diff3 instead of parallel local implementations.
+- Reduce maintained plugin production source to 2996 lines, including declarations, CSS and the charged shared changes. Reuse Obsidian, BananaMark, CodeMirror and node-diff3 instead of parallel local implementations.
 - Use filenames as chapter titles and identities, with natural filename ordering. Manage files in Obsidian; use commands instead of a persistent management panel or duplicate chapter list.
 - Keep the existing bibliography YAML format, native source editing, fuzzy reference search and cross-chapter citation-key rename.
 - Use native secret selection/storage and native vault file operations; remove the custom C component. Keep interrupted-write recovery and exact-request submission retries.

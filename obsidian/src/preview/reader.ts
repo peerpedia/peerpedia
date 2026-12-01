@@ -37,16 +37,9 @@ export class PreviewReader {
     frame.srcdoc = frameDocument;
   }
 
-  clear(): void {
-    this.page = undefined;
-    this.anchor = null;
-    this.article?.replaceChildren();
-    if (this.diagramFonts) this.diagramFonts.textContent = "";
-  }
-
-  show(page: RenderPage): void {
+  show(page?: RenderPage): void {
     if (page === this.page) return;
-    const preserveScroll = this.page?.id === page.id;
+    const preserveScroll = this.page?.id === page?.id;
     this.page = page;
     if (!preserveScroll) this.anchor = null;
     this.paint(preserveScroll);
@@ -63,11 +56,12 @@ export class PreviewReader {
   }
 
   private paint(preserveScroll: boolean = false): void {
-    if (!this.page || !this.article) return;
+    if (!this.article) return;
+    const html = this.page?.html ?? "";
     const scroller = this.article.ownerDocument.scrollingElement;
     const top = scroller?.scrollTop ?? 0;
-    if (this.diagramFonts) this.diagramFonts.textContent = diagramFontCss(this.page.html);
-    this.article.replaceChildren(articleFragment(this.article.ownerDocument, sanitizeHTMLToDom(this.page.html)));
+    if (this.diagramFonts) this.diagramFonts.textContent = diagramFontCss(html);
+    this.article.replaceChildren(articleFragment(this.article.ownerDocument, sanitizeHTMLToDom(html)));
     if (preserveScroll && scroller) scroller.scrollTop = top;
     else this.scroll(this.anchor);
   }

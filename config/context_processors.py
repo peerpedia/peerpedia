@@ -16,6 +16,7 @@ def project_info(request: HttpRequest) -> dict[str, object]:
         and request.user.email_verified
         and not acceptance(request.user),
         "project_version": settings.PROJECT_VERSION,
+        "obsidian_version": settings.OBSIDIAN_VERSION,
         "repository_url": settings.PROJECT_REPOSITORY_URL,
         "developer_name": settings.DEVELOPER_NAME,
         "developer_url": settings.DEVELOPER_URL,

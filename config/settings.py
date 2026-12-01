@@ -1,3 +1,4 @@
+import json
 import os
 from pathlib import Path
 from urllib.parse import unquote, urlparse, parse_qs
@@ -10,6 +11,7 @@ if not DEBUG and SECRET_KEY == "local-development-only-do-not-deploy":
 ALLOWED_HOSTS = os.environ.get("ALLOWED_HOSTS", "localhost,127.0.0.1,[::1]").split(",")
 SITE_URL = os.environ.get("SITE_URL", "http://127.0.0.1:8000").rstrip("/")
 PROJECT_VERSION = (BASE_DIR / "VERSION").read_text().strip()
+OBSIDIAN_VERSION = json.loads((BASE_DIR / "manifest.json").read_text())["version"]
 PROJECT_REPOSITORY_URL = "https://github.com/peerpedia/peerpedia"
 DEVELOPER_NAME = "Chenqi Meng"
 DEVELOPER_URL = "https://github.com/Chenqitrg"

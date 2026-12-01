@@ -27,7 +27,7 @@ function harness(): {
   }, (): string => project.root);
   const status = {setText: vi.fn()};
   Object.assign(view, {root: project.root, status, sourceButton: {disabled:true},
-    reader: {show: vi.fn(),clear: vi.fn()}, app: {workspace:{getLeavesOfType: (): [] => []}}});
+    reader: {show: vi.fn()}, app: {workspace:{getLeavesOfType: (): [] => []}}});
   return {view, pending, status, select: (next: ProjectSnapshot): void => { project = next; }};
 }
 

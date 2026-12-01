@@ -49,7 +49,7 @@ export class PreviewView extends FileView {
     }
     this.root = root;
     this.project = this.shown = this.page = undefined;
-    this.reader?.clear();
+    this.reader?.show();
     this.updateBuffers();
   }
 

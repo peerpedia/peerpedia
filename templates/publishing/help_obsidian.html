@@ -19,7 +19,7 @@
   <h2>Install the plugin</h2>
   <p>Open <a href="https://community.obsidian.md/plugins/peerpedia">Peerpedia in the official Obsidian directory</a>, choose <strong>Add to Obsidian</strong>, then <strong>Install</strong> and <strong>Enable</strong>. You can also search for <strong>Peerpedia</strong> under <strong>Settings → Community plugins → Browse</strong>.</p>
   <h3>Manual installation</h3>
-  <p><a href="{{ repository_url }}/releases/download/{{ project_version }}/peerpedia-obsidian-{{ project_version }}-darwin-arm64.zip">Download Peerpedia {{ project_version }} for Obsidian — Mac with Apple silicon</a> · <a href="{{ repository_url }}/releases/download/{{ project_version }}/peerpedia-obsidian-{{ project_version }}-darwin-arm64.zip.sha256">SHA-256 checksum</a></p>
+  <p><a href="{{ repository_url }}/releases/download/{{ obsidian_version }}/peerpedia-obsidian-{{ obsidian_version }}-darwin-arm64.zip">Download Peerpedia {{ obsidian_version }} for Obsidian — Mac with Apple silicon</a> · <a href="{{ repository_url }}/releases/download/{{ obsidian_version }}/peerpedia-obsidian-{{ obsidian_version }}-darwin-arm64.zip.sha256">SHA-256 checksum</a></p>
   <p>This package is for desktop Macs with an Apple M-series chip. It requires Obsidian 1.15.1 or newer and was tested on macOS 15.6.1. Intel Macs, Windows, Linux and mobile are not supported by this package. It includes the renderer, fonts and diagram tools; no separate Node.js, Python or TeX installation is needed.</p>
   <ol class="help-steps">
     <li>Install <a href="https://obsidian.md/download">Obsidian</a> and open or create the vault where you want to write. A vault is a folder on your computer.</li>
@@ -31,7 +31,7 @@
   </ol>
   <details class="help-disclosure"><summary>Verify the download</summary>
     <p>Save the ZIP and checksum in the same folder. In Terminal, change to that folder and run:</p>
-    <pre><code>shasum -a 256 -c peerpedia-obsidian-{{ project_version }}-darwin-arm64.zip.sha256</code></pre>
+    <pre><code>shasum -a 256 -c peerpedia-obsidian-{{ obsidian_version }}-darwin-arm64.zip.sha256</code></pre>
     <p>The result should say <code>OK</code>. A successful check confirms that the archive matches the published checksum.</p>
   </details>
   <p>See Obsidian’s <a href="https://obsidian.md/help/teams/deploy">manual plugin installation documentation</a> for the vault plugin-folder convention.</p>
@@ -57,10 +57,10 @@
 </section>
 <section id="write">
   <h2>Chapters, formatting and references</h2>
-  <p>Use Obsidian’s <strong>Source mode</strong> to edit BananaMark. In <strong>Settings → Peerpedia</strong>, enable writing assistance for the relevant folder or individual files. Individual file rules take priority over folder rules. The plugin supplies syntax colors, completion, diagnostics and reference navigation. See <a href="{% url 'help_writing' %}">Writing and formatting</a> for the supported syntax and examples.</p>
+  <p>Use Obsidian’s <strong>Source mode</strong> to edit BananaMark. Writing assistance applies automatically to Markdown chapters inside a paper folder containing <code>paper.json</code>. The plugin supplies syntax colors, completion, diagnostics and reference navigation. See <a href="{% url 'help_writing' %}">Writing and formatting</a> for the supported syntax and examples.</p>
   <p>Use Obsidian’s file explorer to create, rename, move and delete chapters. Every visible Markdown file in the dedicated paper folder, including subfolders, is a chapter except the configured bibliography. The filename without <code>.md</code> supplies its title; no repeated heading or chapter list is required. Chapters use natural filename order. Number prefixes such as <code>01 Introduction.md</code> control order and are part of the title. Keep unrelated notes outside the paper folder and give every chapter a unique filename. Renaming a chapter creates a new chapter identity. A lone <code>paper.md</code> remains a single-file manuscript.</p>
-  <p><code>paper.json</code> stores paper details and the bibliography path. An old chapter list no longer controls membership and is removed when paper details are saved. Import preserves the verified remote snapshot for comparison; the next submitted version uses the local filename-based chapter identities and order. A case-only remote filename change must first be applied through Obsidian’s file explorer.</p>
-  <p><strong>Peerpedia: Manage references</strong> opens the shared bibliography. Its file format is unchanged. Search by title, author or citation key. Choose <strong>Edit YAML source</strong> to add, edit or remove entries in the shared file. Saving checks the YAML structure; invalid YAML keeps the dialog and your draft open without changing the file. Preview checks citation and publication rules. Use the <strong>Rename citation key</strong> button beside an entry, then <strong>Find citations</strong> and <strong>Confirm rename</strong>, to update its citations across the paper. Direct changes to keys or deleted entries in YAML do not automatically rewrite citations. <strong>Paper details</strong> holds the title, authors, abstract, subjects and license. Open another paper’s file in Obsidian to switch papers.</p>
+  <p><code>paper.json</code> stores paper details and the bibliography path. Import preserves the verified remote snapshot for comparison; the next submitted version uses the local filename-based chapter identities and order. A case-only remote filename change must first be applied through Obsidian’s file explorer.</p>
+  <p><strong>Peerpedia: Manage references</strong> opens the shared bibliography. Its file format is unchanged. Search by title, author or citation key. Choose <strong>Edit YAML source</strong> to add, edit or remove entries in the shared file. The YAML file opens in Obsidian’s editor and uses its normal autosave. Preview reports invalid YAML and checks citation and publication rules. Select an entry, enter the new key and choose <strong>Rename citation key</strong> to update its citations across the paper. Direct changes to keys or deleted entries in YAML do not automatically rewrite citations. <strong>Paper details</strong> holds the title, authors, abstract, subjects and license. Open another paper’s file in Obsidian to switch papers.</p>
   <h3>Choose a diagram engine</h3>
   <p>Use <code>tikz</code> fences for full TeX compatibility, <code>tikzkit</code> for the lightweight TikZ interpreter, <code>typst</code> for a complete Typst snippet, or <code>cetz</code> for drawing statements inside a ready-made CeTZ canvas. The website and Peerpedia preview use the same renderers. All four work offline without a separate compiler installation.</p>
   <pre><code>```cetz
@@ -78,7 +78,7 @@ content((0.5, 0.2), $r$)
   <ol class="help-steps">
     <li>Sign in on the website, verify your email and accept the <a href="{% url 'agreements' %}">submission agreement</a>.</li>
     <li>Open <strong>Account → <a href="{% url 'access_tokens' %}">Access tokens</a></strong>, confirm your password, and create a token. Enable <strong>Also allow publishing new papers</strong> to publish your own new work; proposal permission is enough to submit revisions. For a Google-only account, use <strong>Account → Add a password by email</strong> first.</li>
-    <li>In Obsidian, choose <strong>Peerpedia: Connect or disconnect a Peerpedia account</strong>. Enter <code>{{ site_url }}</code> and paste the token into the token field. Choose <strong>Connect and verify account</strong>.</li>
+    <li>In Obsidian, choose <strong>Peerpedia: Connect or disconnect a Peerpedia account</strong>. Enter <code>{{ site_url }}</code> and use the native <strong>Link...</strong> chooser to create or select a token in Obsidian secret storage. Choose <strong>Connect and verify account</strong>.</li>
     <li>Check that the account and site are correct. Use the same account command whenever you need to update the connection.</li>
   </ol>
   <p>The token is shown only once on the website. Keep it out of notes, chats and source repositories. The plugin stores it using Obsidian secret storage; the token is not written to plugin settings. If secret storage is unavailable, reconnect when storage is available. Older credential references are not migrated. Revoke tokens from the website’s Access tokens page.</p>
@@ -88,7 +88,7 @@ content((0.5, 0.2), $r$)
   <ol class="help-steps">
     <li>Check the manuscript in <strong>Paper preview</strong> and complete <strong>Paper details</strong>.</li>
     <li>Run <strong>Peerpedia: Publish or update paper</strong>. Select the submission type, explain the change, and indicate whether AI assisted you.</li>
-    <li>Choose <strong>Review submission</strong>. Inspect the destination, account, publication details and rendered manuscript. Expand <strong>Exact source to submit</strong> to inspect the frozen source.</li>
+    <li>Inspect the destination, account, publication details and changes in the submission dialog. Expand <strong>Exact source to submit</strong> to inspect the frozen source. If you edit the manuscript while the dialog is open, choose <strong>Reload manuscript</strong> and review it again.</li>
     <li>Choose <strong>Confirm submission</strong> only when that version is ready. The result links to the public snapshot.</li>
   </ol>
   <p><strong>Publish a new paper</strong> makes the initial paper public. <strong>Create a new proposal</strong> creates a public proposed revision; it changes the accepted text only after the corresponding author accepts it on the website. <strong>Add a snapshot to the open proposal</strong> updates a linked pending proposal with another frozen version.</p>
@@ -98,24 +98,24 @@ content((0.5, 0.2), $r$)
   <h2>Check website changes</h2>
   <p>Use <strong>Peerpedia: Review and recover paper operations</strong> for interrupted imports, merges, submissions and file recovery. Ordinary external edits use Obsidian’s handling; the plugin retains checks and recovery for its own writes. Unindexed external JSON/YAML edits refresh on returning to the app or reopening preview.</p>
   <p>Run <strong>Peerpedia: Versions and remote changes</strong>. Choose <strong>Check remote version</strong> to read the accepted version and linked proposal status. Use <strong>Compare accepted version</strong> to inspect changes before bringing them into your working copy.</p>
-  <p>Resolve conflicts with <strong>Use local</strong>, <strong>Use remote</strong>, or <strong>Edit result</strong>. Review the result before <strong>Confirm merge</strong>. If either version changes during the comparison, reopen it. Opening a file or typing does not automatically download or publish anything. Website reviews, discussion and acceptance remain on the website.</p>
+  <p>Use the arrows in the CodeMirror comparison editor to copy a change into the merge result, or edit the result directly. Native editor undo is available. Review the result before <strong>Confirm merge</strong>. If either version changes during the comparison, reopen it. Opening a file or typing does not automatically download or publish anything. Website reviews, discussion and acceptance remain on the website.</p>
 </section>
 <section id="update">
   <h2>Update or remove the plugin</h2>
-  <p>For an installation from the official directory, back up your papers and use <strong>Settings → Community plugins → Check for updates</strong>. Resolve any pending submission before updating. For a manual installation or migration from an older package, follow the steps below.</p>
+  <p>For an installation from the official directory, back up your papers and use <strong>Settings → Community plugins → Check for updates</strong>. Resolve any pending submission before updating. Old plugin settings and recovery state are not migrated. For a manual installation, follow the steps below.</p>
   <ol class="help-steps">
     <li>Back up your manuscript folders, including hidden binding and recovery files. Disable <strong>Peerpedia</strong> in <strong>Settings → Community plugins</strong>.</li>
     <li>Move the existing <code>.obsidian/plugins/peerpedia/</code> folder to a backup location outside <code>plugins/</code>. Copy the new complete <code>peerpedia</code> folder into its place.</li>
-    <li>If the old plugin folder contains <code>data.json</code>, copy that file into the new plugin folder to retain your writing scope and account settings. Keep the original backup. When replacing an older manual package that used macOS Keychain, reconnect your account once to save the token in Obsidian secret storage. The new plugin does not read or remove the old macOS Keychain entry. If you no longer have the token, create a new one on the website.</li>
+    <li>Do not copy old <code>data.json</code> or recovery state into the new installation. Reconnect your account with the native secret chooser and re-import remote papers into new folders. Keep your old folders as backups, including unpublished edits and the unchanged bibliography YAML. If you no longer have the token, create a new one on the website.</li>
     <li>Reopen the vault, enable Peerpedia, and open a chapter with <strong>Peerpedia: Open paper preview</strong>. Confirm the version in Community plugins. Manual packages must be updated manually.</li>
   </ol>
-  <p>To roll back, disable the plugin and restore the backed-up plugin folder. To remove saved credentials, use <strong>Peerpedia account → Disconnect and remove local credentials</strong> before removing the plugin. Removing the plugin leaves manuscripts in the vault and does not remove anything already published.</p>
+  <p>To roll back, disable the plugin and restore the backed-up plugin folder. Use <strong>Disconnect</strong> in the account dialog to unlink the account. Disconnect does not delete a user-managed secret; remove it separately in Obsidian’s secret storage if desired. Removing the plugin leaves manuscripts in the vault and does not remove anything already published.</p>
 </section>
 <section id="trouble">
   <h2>Troubleshooting</h2>
     <h3>There is no Open preview button.</h3><p>Use <kbd>⌘P</kbd> → <strong>Peerpedia: Open paper preview</strong>. The book ribbon icon opens the same preview. Peerpedia no longer adds a management sidebar.</p>
     <h3>The command palette has no Peerpedia commands.</h3><p>Check the active vault, the enabled plugin switch, and the folder path. <code>manifest.json</code> must be at <code>.obsidian/plugins/peerpedia/manifest.json</code>, not inside an extra nested folder. Reopen the vault after installation.</p>
-    <h3>Formulas or theorem blocks appear as raw text.</h3><p>Open the dedicated <strong>Paper preview</strong> tab, rather than Obsidian’s reading mode. For source colors and completion, enable the folder in <strong>Settings → Peerpedia</strong> and use Source mode.</p>
+    <h3>Formulas or theorem blocks appear as raw text.</h3><p>Open the dedicated <strong>Paper preview</strong> tab, rather than Obsidian’s reading mode. For source colors and completion, open a Markdown chapter inside a folder containing <code>paper.json</code> and use Source mode.</p>
     <h3>The plugin or preview cannot start.</h3><p>Check that this is an Apple silicon Mac running Obsidian 1.15.1 or newer and that all three plugin files came from the same release. Reinstall the complete package using the update steps. Report the displayed error through <a href="{{ repository_url }}/issues">the issue tracker</a>.</p>
     <h3>The account or submission needs attention.</h3><p>Check the token’s expiry and permissions, verified email and agreement status. For a pending retry, reconnect the same site and account. For a stale version, check and compare the latest accepted version before submitting again.</p>
 </section>

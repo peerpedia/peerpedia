@@ -65,8 +65,8 @@ class ObsidianGuideTests(SimpleTestCase):
         response = self.client.get(reverse("help_obsidian"))
         self.assertEqual(response.status_code, 200)
         body = response.content.decode()
-        archive = f"peerpedia-obsidian-{settings.PROJECT_VERSION}-darwin-arm64.zip"
-        release = f"{settings.PROJECT_REPOSITORY_URL}/releases/download/{settings.PROJECT_VERSION}"
+        archive = f"peerpedia-obsidian-{settings.OBSIDIAN_VERSION}-darwin-arm64.zip"
+        release = f"{settings.PROJECT_REPOSITORY_URL}/releases/download/{settings.OBSIDIAN_VERSION}"
         self.assertContains(response, f'href="{release}/{archive}"')
         self.assertContains(response, f'href="{release}/{archive}.sha256"')
         self.assertContains(response, 'aria-current="page">Obsidian guide')
@@ -74,14 +74,13 @@ class ObsidianGuideTests(SimpleTestCase):
             "Apple silicon",
             "Peerpedia: Open paper preview",
             "Outline",
-            "Manuscript",
             "data.json",
             "Connect and verify account",
-            "Review submission",
+            "Reload manuscript",
             "Edit YAML source",
             "Rename citation key",
             "Obsidian secret storage",
-            "reconnect your account once",
+            "Old plugin settings and recovery state are not migrated",
             "three files",
         ):
             self.assertContains(response, text)
