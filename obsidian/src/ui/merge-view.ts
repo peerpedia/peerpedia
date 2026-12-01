@@ -1,3 +1,4 @@
+import { localDocument } from "../remote/import";
 import { MergeView as CodeMergeView } from "@codemirror/merge";
 import { EditorState } from "@codemirror/state";
 import { EditorView, keymap } from "@codemirror/view";
@@ -39,11 +40,11 @@ export class MergeView extends PaperForm {
     box.createEl("p",{text:"Editable result / Remote version · " + (target.publicId ?? target.hash)});
     box.createEl("p",{text:result.conflict
       ? "Resolve the marked conflicts in the result. Use the arrows to adopt remote changes, or edit and undo normally."
-      : "Non-conflicting changes were merged automatically. Review the result before saving."});
+      : "Non-conflicting changes were merged automatically. Review the result, including filenames, before saving."});
     this.editor = new CodeMergeView({
       parent:box, root:box.ownerDocument,
       a:{doc:result.source,extensions:[EditorView.lineWrapping,history(),keymap.of([...defaultKeymap,...historyKeymap])]},
-      b:{doc:mergeSource(target.document),extensions:[EditorView.lineWrapping,EditorState.readOnly.of(true),EditorView.editable.of(false)]},
+      b:{doc:mergeSource(localDocument(target)),extensions:[EditorView.lineWrapping,EditorState.readOnly.of(true),EditorView.editable.of(false)]},
       revertControls:"b-to-a", collapseUnchanged:{margin:3},
     });
     this.submit("Confirm merge", async (): Promise<void> => {

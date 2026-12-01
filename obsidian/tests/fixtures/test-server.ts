@@ -120,7 +120,7 @@ export async function startDjangoServer(): Promise<JourneySite> {
   const python = process.env.PEERPEDIA_PG_PYTHON ?? process.env.PEERPEDIA_TEST_PYTHON ?? "python3";
   const script = fileURLToPath(new URL("./django-server.py", import.meta.url));
   const child = spawn(python, ["-u", script], {stdio: ["pipe", "pipe", "inherit"],
-    env: {PATH: process.env.PATH, PEERPEDIA_TEST_PYTHON: process.env.PEERPEDIA_TEST_PYTHON, PYTHONDONTWRITEBYTECODE: "1"}});
+    env: {PATH: process.env.PATH, PEERPEDIA_TEST_SITE_ROOT: process.env.PEERPEDIA_TEST_SITE_ROOT, PEERPEDIA_TEST_PYTHON: process.env.PEERPEDIA_TEST_PYTHON, PYTHONDONTWRITEBYTECODE: "1"}});
   const exited = once(child, "close");
   const lines = createInterface({input: child.stdout})[Symbol.asyncIterator]();
   async function read<T>(): Promise<T> {

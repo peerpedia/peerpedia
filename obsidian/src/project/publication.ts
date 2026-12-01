@@ -16,10 +16,6 @@ function sourceText(files: ReadonlyMap<string, string>, path: string): string {
   return text;
 }
 
-function compareCodePoints(left: string, right: string): number {
-  return Buffer.compare(Buffer.from(left), Buffer.from(right));
-}
-
 export function toPublicationDocument(snapshot: ProjectSnapshot): PublicationDocument {
   const { chapters: specs, bibliography: bibliographyPath, secondary_categories, ...metadata } = snapshot.config;
   const files = new Map(snapshot.files.map((file: SourceFile): readonly [string, string] => [file.path, file.text]));
@@ -29,7 +25,7 @@ export function toPublicationDocument(snapshot: ProjectSnapshot): PublicationDoc
   });
   return {
     ...metadata,
-    secondary_categories: secondary_categories.slice().sort(compareCodePoints),
+    secondary_categories: secondary_categories.slice().sort(),
     chapters,
     markdown: chapters.length
       ? chapters.map((chapter: PublicationDocument["chapters"][number]): string => chapter.markdown).join("\n\n")

@@ -29,7 +29,7 @@ def serve() -> None:
         or Path(sockets[0]).resolve() != home / "data"
     ):
         raise RuntimeError("Expected the socket of the temporary journey database")
-    root = Path(__file__).resolve().parents[3]
+    root = Path(os.environ.get("PEERPEDIA_TEST_SITE_ROOT") or Path(__file__).resolve().parents[3])
     sys.path.insert(0, str(root))
     import django
 
@@ -52,7 +52,9 @@ def serve() -> None:
             print(
                 json.dumps(
                     dict(
-                        origin=f"http://127.0.0.1:{server.server_port}", username=owner.username, token=token
+                        origin=f"http://127.0.0.1:{server.server_port}",
+                        username=owner.username,
+                        token=token,
                     )
                 ),
                 flush=True,
@@ -90,6 +92,7 @@ def main() -> None:
                 HOME=directory,
                 DATABASE_URL=cluster.get_uri(),
                 PYTHONDONTWRITEBYTECODE="1",
+                PEERPEDIA_TEST_SITE_ROOT=os.environ.get("PEERPEDIA_TEST_SITE_ROOT", ""),
                 DJANGO_SETTINGS_MODULE="config.settings",
                 DEBUG="1",
                 ALLOWED_HOSTS="127.0.0.1",
