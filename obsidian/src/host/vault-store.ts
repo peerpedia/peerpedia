@@ -1,5 +1,5 @@
 import { UserFacingError } from "../user-error";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path/posix";
 
 import type { TAbstractFile } from "obsidian";
 

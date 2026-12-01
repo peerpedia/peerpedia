@@ -1,5 +1,5 @@
 import type { Vault } from "obsidian";
-import { basename, dirname } from "node:path";
+import { basename, dirname } from "node:path/posix";
 import { UserFacingError } from "../user-error";
 import { isRelativePath, pathKey } from "./path-identity";
 import { sourceDigest } from "./store";

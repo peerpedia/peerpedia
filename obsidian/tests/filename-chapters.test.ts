@@ -92,11 +92,11 @@ test("a published native filename round-trips without acquiring a different chap
   expect(localDocument({...snapshot,document})).toEqual(document);
 });
 
-test("Markdown bibliography files do not become chapters",async (): Promise<void> => {
+test("YAML bibliography files do not become chapters",async (): Promise<void> => {
   const {base,store} = await paper();
-  await fs.writeFile(join(base,"paper/paper.json"),JSON.stringify({...config,bibliography:"references.md"}));
+  await fs.writeFile(join(base,"paper/paper.json"),JSON.stringify({...config,bibliography:"references.yaml"}));
   await fs.writeFile(join(base,"paper/chapters/Body.md"),"Body");
-  await fs.writeFile(join(base,"paper/references.md"),"# YAML comment");
+  await fs.writeFile(join(base,"paper/references.yaml"),"# YAML comment");
   expect(toPublicationDocument(await store.read("paper")).chapters).toHaveLength(1);
 });
 
@@ -132,11 +132,11 @@ test("a single surviving root paper.md stays a chapter after a remote merge",asy
   expect(updated.config.chapters?.[0].file).toBe("chapters/paper.md");
 });
 
-test("an unrelated merge preserves a Markdown-path bibliography",async (): Promise<void> => {
+test("an unrelated merge preserves the YAML bibliography",async (): Promise<void> => {
   const {base,store} = await paper();
-  await fs.writeFile(join(base,"paper/paper.json"),JSON.stringify({...config,bibliography:"references.md"}));
+  await fs.writeFile(join(base,"paper/paper.json"),JSON.stringify({...config,bibliography:"references.yaml"}));
   await fs.writeFile(join(base,"paper/chapters/Intro.md"),"Intro");
-  await fs.writeFile(join(base,"paper/references.md"),"# YAML comment");
+  await fs.writeFile(join(base,"paper/references.yaml"),"# YAML comment");
   const project = await store.read("paper"), doc = toPublicationDocument(project);
   const {planMergedFiles} = await import("../src/remote/merge");
   const updated = await store.apply("paper",project.revision,planMergedFiles(project,{...doc,abstract:"New abstract"}));

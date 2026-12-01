@@ -14,7 +14,10 @@ export const paperSchema = z.strictObject({
   primary_category: z.string().default(""),
   secondary_categories: z.array(z.string()).default([]),
   license: z.string().default(""),
-  bibliography: z.string().optional(),
+  bibliography: z
+    .string()
+    .regex(/(?:^$|\.ya?ml$)/i, "Use a .yaml or .yml bibliography file.")
+    .optional(),
 });
 export type PaperConfig = z.infer<typeof paperSchema> & {
   chapters?: ChapterSpec[];

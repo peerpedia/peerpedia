@@ -7,7 +7,7 @@ Normal Prettier 80-column runtime source, declarations and CSS plus the existing
 ## Design
 
 Obsidian owns file indexing, editing, saves, folders and trash. Paper JSON and
-bibliography YAML formats stay unchanged. Filenames identify chapters. Render
+bibliography YAML formats stay unchanged; bibliography filenames are .yaml/.yml. Filenames identify chapters. Render
 locally with the existing renderer. BananaMark supplies writing features directly.
 Metadata and bibliography use simple source editing, without rename/manager UI.
 

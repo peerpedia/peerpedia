@@ -1,4 +1,4 @@
-import { dirname } from "node:path";
+import { dirname } from "node:path/posix";
 
 import type { App } from "obsidian";
 

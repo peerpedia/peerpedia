@@ -349,3 +349,12 @@ test("ordinary code fences with diagram-like names are not diagrams", (): void =
     expect(rendererIssues(editFixture(draft, "paper.md", source))).toEqual([]);
   }
 });
+
+test("bibliography paths keep YAML extensions and reject Markdown files", async (): Promise<void> => {
+  const {parsePaperConfig} = await import("../src/project/store");
+  const {chapters: _, ...metadata} = projectFixture().config;
+  for (const bibliography of ["references.yaml","library/refs.yml"])
+    expect(parsePaperConfig(JSON.stringify({...metadata,bibliography})).bibliography).toBe(bibliography);
+  for (const bibliography of ["references.md","chapters/Refs.md","paper.md"])
+    expect((): unknown => parsePaperConfig(JSON.stringify({...metadata,bibliography}))).toThrow();
+});

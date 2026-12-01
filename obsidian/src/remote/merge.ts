@@ -133,11 +133,7 @@ export function planMergedFiles(
     update("paper.md", markdown);
   }
   for (const file of project?.files ?? []) {
-    if (
-      /\.md$/i.test(file.path) &&
-      file.path !== project?.config.bibliography &&
-      !wanted.has(file.path)
-    )
+    if (/\.md$/i.test(file.path) && !wanted.has(file.path))
       changes.push({
         path: file.path,
         beforeDigest: file.digest,

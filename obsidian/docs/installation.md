@@ -4,25 +4,19 @@ Requires Obsidian Desktop 1.15.1 or newer on an Apple silicon Mac. Writing and p
 
 The minimal-client rewrite has not been published. Local verification packages are test artifacts.
 
-## Official directory
+## Local candidate installation
 
-Open [Peerpedia in the official directory](https://community.obsidian.md/plugins/peerpedia), choose **Add to Obsidian**, then **Install** and **Enable**. Alternatively, search for **Peerpedia** in **Settings → Community plugins → Browse**. Use the same settings page to check for updates.
+This rewrite has not been released. Build the candidate below; existing public
+versions and the earlier 0.1.4 draft do not contain this rewrite. It does not
+migrate old plugin state. Finish pending work in the old version before switching.
 
-The listing is available for installation. Its automated review includes warnings, so listing does not mean every check passed or that the plugin is security-certified.
-
-## Manual installation
-
-**0.1.4 does not migrate old plugin state.** Complete pending operations in the old version and keep a backup before upgrading.
-
-Download [Peerpedia 0.1.4 for Apple silicon Macs](https://github.com/peerpedia/peerpedia/releases/download/0.1.4/peerpedia-obsidian-0.1.4-darwin-arm64.zip) and its [SHA-256 checksum](https://github.com/peerpedia/peerpedia/releases/download/0.1.4/peerpedia-obsidian-0.1.4-darwin-arm64.zip.sha256). With both in the same folder, run `shasum -a 256 -c peerpedia-obsidian-0.1.4-darwin-arm64.zip.sha256`; the result should say `OK`.
-
-1. Extract the archive. The `peerpedia` folder contains exactly `main.js`, `manifest.json` and `styles.css`. To build from source instead, use the commands below.
+1. The built `peerpedia` folder contains exactly `main.js`, `manifest.json` and `styles.css`. To build from source instead, use the commands below.
 2. Open your vault folder. In Finder, press **⌘⇧.** to show hidden folders and locate `.obsidian/plugins/` (or your custom configuration directory).
 3. If Peerpedia is already installed, disable it and back up its plugin and paper folders, including `data.json` and hidden `.peerpedia-obsidian/` state. This unpublished rewrite does not migrate previous state layouts; finish pending work in the old version before changing versions.
 4. Place the three new files in `plugins/peerpedia/`. Old `native/` and `renderer/` directories are not used by the 0.1.4. Keep your backup for rollback; reconnect the account and re-import remote papers into new folders when adopting the current state layout.
 5. Enable community plugins and **Peerpedia**. Open a manuscript and run **Peerpedia: Open paper preview** from **⌘P**. See [Usage](usage.md) for project creation, import and publication.
 
-The 0.1.4 stores a native secret name in `data.json`, never a token. Use **Connect or disconnect a Peerpedia account → Link...** to select or create a secret in Obsidian. Old credential references are not migrated.
+The 0.1.4 stores a native secret name in `data.json`, never a token. Use **Connect account → Link...** to select or create a secret in Obsidian. Old credential references are not migrated.
 
 ## Disable, roll back or remove
 
@@ -66,5 +60,4 @@ PEERPEDIA_TEST_PYTHON="$PWD/.test-tools/obsidian-ci/bin/python" npm run test:dja
 
 Publication validation uses a synthetic account and a local HTTPS fixture server.
 Django validation starts a separate temporary database and service. Neither sends
-requests to the production Peerpedia site. See the migration results document in
-`docs/superpowers/plans` for limitations of the host file API comparison.
+requests to the production Peerpedia site. See [usage](usage.md) for the minimal client’s failure and recovery behavior.

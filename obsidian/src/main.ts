@@ -25,7 +25,7 @@ import { errorMessage } from "./ui/conflict-modal";
 export default class PeerpediaPlugin extends Plugin {
   projectStore?: VaultProjectStore;
   private connection: AccountIdentity | null = null;
-  private links: Record<string, Link> = {};
+  private links: Record<string, Link> = Object.create(null);
 
   override async onload(): Promise<void> {
     const adapter = this.app.vault.adapter;

@@ -72,7 +72,7 @@ export class PaperActions {
   async source(root: string, references: boolean): Promise<void> {
     const project = await this.store.read(root);
     const path = references
-      ? (project.config.bibliography ?? "references.yaml")
+      ? project.config.bibliography || "references.yaml"
       : "paper.json";
     if (references && !project.config.bibliography) {
       const metadata = project.files.find(

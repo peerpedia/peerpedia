@@ -9,7 +9,8 @@ The website owns publication, proposals, review, discussion and history.
   and creates a new one. Reading order uses natural filename order. No chapter
   list or stable-ID registry is written to disk.
 - **Edit paper JSON** and **Edit bibliography YAML** open the existing source in
-  Obsidian's native editor. YAML format, comments and content are not converted.
+  Obsidian's native editor. Bibliography paths must end in `.yaml` or `.yml`;
+  YAML format, comments and content are not converted.
   A missing bibliography association creates `references.yaml` and adds its path
   to `paper.json`. Citation renaming and cross-file rewriting are not provided.
 - **Open paper preview** opens a linked native pane. All preview computation,
