@@ -7,12 +7,12 @@
   },
   "dependencies": {
     "bananamark": "0.1.0",
-    "bananamark-tikz": "0.1.0"
+    "bananamark-tikz": "0.3.0"
   },
   "devDependencies": {
     "@peerpedia/theme": "file:../packages/peerpedia-theme",
     "prettier": "3.9.10",
-    "jsdom": "23.2.0"
+    "jsdom": "31.3.0"
   },
   "version": "0.1.3",
   "overrides": {
