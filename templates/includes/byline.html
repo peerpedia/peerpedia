@@ -1,2 +1,4 @@
-<p class="byline">{{ paper.byline|join:", " }}</p>
-<p class="small-text">Corresponding author · {{ paper.owner.username }}{% if paper.wiki_enabled %} · Wiki{% endif %}</p>
+<div class="author-list{% if reader %} reader-authors{% endif %}">
+  {% with others=credits.others %}{% if others %}<div class="byline">{{ others|join:", " }}</div>{% endif %}{% endwith %}
+  <div class="corresponding-author">{{ credits.corresponding }} <small>· Corresponding author</small>{% if paper.wiki_enabled %} <small>· Wiki</small>{% endif %}</div>
+</div>

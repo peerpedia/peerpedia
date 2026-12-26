@@ -1,4 +1,5 @@
 from collections.abc import Iterable
+from dataclasses import dataclass
 import hashlib
 import json
 import uuid
@@ -28,13 +29,17 @@ class Paper(models.Model):
         return self.wiki_enabled_at is not None
 
     @property
-    def byline(self: "Paper") -> list[str]:
+    def credits_for_display(self: "Paper") -> "Byline":
         from .queries import published_credits
 
         rows = getattr(self, "credits", None)
         if rows is None:
             rows = published_credits().filter(paper_id=self.pk)
-        return author_names(rows)
+        return published_byline(self, rows)
+
+    @property
+    def byline(self: "Paper") -> list[str]:
+        return self.credits_for_display.names
 
     def get_absolute_url(self):
         from django.urls import reverse
@@ -81,21 +86,56 @@ class FrozenRecord(models.Model):
         raise ValidationError("Historical records cannot be deleted.")
 
 
-def author_names(rows: "Iterable[Submission]") -> list[str]:
+@dataclass(frozen=True)
+class Byline:
+    names: list[str]
+    corresponding: str
+
+    @property
+    def others(self: "Byline") -> list[str]:
+        return [name for name in self.names if name != self.corresponding]
+
+
+def author_credits(
+    owner: str, authors: str, edits: "Iterable[Submission]" = (), owner_id: int | None = None
+) -> Byline:
     names: dict[str, str] = {}
-    for row in rows:
-        if row.base_id is None:
-            for name in row.authors.splitlines():
-                if name.strip():
-                    names.setdefault(name.strip().casefold(), name.strip())
-        elif not row.restored_from_id:
-            name = row.contributor_name
-            if name.startswith("Guest · "):
-                _, _, value = name.partition(" · ")
-                name = value.rpartition(" · ")[0]
-            if name.strip():
-                names.setdefault(name.strip().casefold(), name.strip())
-    return sorted(names.values(), key=str.casefold)
+    aliases: dict[str, str | None] = {}
+    for line in authors.splitlines():
+        name = " ".join(line.split())
+        if not name or name.casefold() in names:
+            continue
+        names[name.casefold()] = name
+        # Only resolve an account handle when a single original name matches.
+        key = name.replace(" ", "").casefold()
+        aliases[key] = None if key in aliases else name
+
+    def display(handle: str) -> str:
+        return names.get(handle.casefold()) or aliases.get(handle.casefold()) or handle
+
+    corresponding = display(owner)
+    for edit in edits:
+        if edit.restored_from_id:
+            continue
+        handle = edit.contributor_name
+        if edit.contributor_id == owner_id:
+            name = corresponding
+        elif handle.startswith("Guest · "):
+            name = handle.removeprefix("Guest · ").rpartition(" · ")[0]
+        else:
+            name = display(handle)
+        if name:
+            names.setdefault(name.casefold(), name)
+    return Byline(sorted(names.values(), key=str.casefold), corresponding)
+
+
+def published_byline(paper: Paper, rows: "Iterable[Submission]") -> Byline:
+    # Credits are ordered by acceptance, starting with the original publication.
+    history = iter(rows)
+    original = next(history, None)
+    return author_credits(
+        paper.owner.username, original.authors if original else "", history, paper.owner_id
+    )
 
 
 class Submission(FrozenRecord):
@@ -189,16 +229,21 @@ class Submission(FrozenRecord):
         return subject_links(self.primary_category, self.secondary_categories)
 
     @property
-    def byline(self: "Submission") -> list[str]:
+    def credits_for_display(self: "Submission") -> Byline:
         from .queries import published_credits
 
         if self.status != "accepted":
-            return self.authors.splitlines()
-        return author_names(
+            return author_credits(self.paper.owner.username, self.authors)
+        return published_byline(
+            self.paper,
             published_credits().filter(
                 paper_id=self.paper_id, decision__created_at__lte=self.decision.created_at
-            )
+            ),
         )
+
+    @property
+    def byline(self: "Submission") -> list[str]:
+        return self.credits_for_display.names
 
     def manifest(self):
         manifest = {

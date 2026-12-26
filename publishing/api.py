@@ -22,6 +22,7 @@ from accounts.tokens import authenticate_token
 from .forms import UploadForm
 from .models import (
     ApiPush,
+    Paper,
     Submission,
     SubmissionSource,
     PullRequest,
@@ -119,11 +120,12 @@ def endpoint(
 
 def snapshot(submission: Submission) -> dict[str, object]:
     pr = getattr(submission, "pr_commit", None)
+    credits = submission.credits_for_display
     return {
         "paper_identifier": submission.paper.public_id,
         "wiki_enabled": submission.paper.wiki_enabled,
-        "authors": submission.byline,
-        "corresponding_author": submission.paper.owner.username,
+        "authors": credits.names,
+        "corresponding_author": credits.corresponding,
         "snapshot_identifier": submission.public_id,
         "paper_url": submission.paper.get_absolute_url(),
         "read_url": submission.read_url,
@@ -176,6 +178,28 @@ def licenses(request):
     )
 
 
+def search_result(item: Paper) -> dict[str, object]:
+    credits = item.credits_for_display
+    return {
+        "paper_id": str(item.pk),
+        "paper_identifier": item.public_id,
+        "title": item.current.title,
+        "authors": "\n".join(credits.names),
+        "wiki_enabled": item.wiki_enabled,
+        "abstract": item.current.abstract,
+        "primary_category": item.current.primary_category,
+        "secondary_categories": item.current.secondary_categories,
+        "corresponding_author": credits.corresponding,
+        "average_rating": item.average,
+        "rating_count": item.review_count,
+        "accepted_at": item.accepted_at,
+        "submission_id": str(item.current_id),
+        "hash": item.current.hash,
+        "url": item.get_absolute_url(),
+        "read_url": item.read_url,
+    }
+
+
 @endpoint()
 def search(request: HttpRequest) -> JsonResponse:
     query = request.GET.get("q", "").strip()
@@ -196,27 +220,7 @@ def search(request: HttpRequest) -> JsonResponse:
             "query": query,
             "subject": subject,
             "sort": sort,
-            "papers": [
-                {
-                    "paper_id": str(item.pk),
-                    "paper_identifier": item.public_id,
-                    "title": item.current.title,
-                    "authors": "\n".join(item.byline),
-                    "wiki_enabled": item.wiki_enabled,
-                    "abstract": item.current.abstract,
-                    "primary_category": item.current.primary_category,
-                    "secondary_categories": item.current.secondary_categories,
-                    "corresponding_author": item.owner.username,
-                    "average_rating": item.average,
-                    "rating_count": item.review_count,
-                    "accepted_at": item.accepted_at,
-                    "submission_id": str(item.current_id),
-                    "hash": item.current.hash,
-                    "url": item.get_absolute_url(),
-                    "read_url": item.read_url,
-                }
-                for item in rows[:25]
-            ],
+            "papers": [search_result(item) for item in rows[:25]],
             "next": start + 25 if len(rows) > 25 else None,
         }
     )

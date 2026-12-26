@@ -21,6 +21,7 @@ from .editor import GuestForm
 from .forms import CommentForm, ReviewForm, UploadForm
 from .licensing import PublicationConsentForm, agreement_required
 from .models import (
+    author_credits,
     Comment,
     Paper,
     ReadingProgress,
@@ -224,15 +225,15 @@ def reader(request: HttpRequest, submission: Submission) -> HttpResponse:
     index = chapters.index(page)
     reader_url = submission.read_url
     body, contents = refs.render(selected)
-    authors = ", ".join(submission.byline)
+    credits = submission.credits_for_display
     response = render(
         request,
         "publishing/reader.html",
         {
             "submission": submission,
-            "authors": authors,
+            "credits": credits,
             "citation_config": {
-                "text": f"{authors}. {submission.title}. Peerpedia, snapshot {submission.public_id}.",
+                "text": f"{', '.join(credits.names)}. {submission.title}. Peerpedia, snapshot {submission.public_id}.",
                 "url": request.build_absolute_uri(submission.read_url),
                 "paper_url": request.build_absolute_uri(submission.paper.get_absolute_url()),
             },
@@ -456,6 +457,9 @@ def upload_preview(
         {
             "paper": paper,
             "data": data,
+            "credits": paper.credits_for_display
+            if paper
+            else author_credits(request.user.username, data["authors"]),
             "token": token,
             "consent_form": consent,
             "subjects": subject_links(data["primary_category"], data["secondary_categories"]),

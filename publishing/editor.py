@@ -250,6 +250,7 @@ def edit_paper(request: HttpRequest, paper_id: UUID) -> HttpResponse:
                         "data": prepared.data,
                         "token": token,
                         "consent_form": consent,
+                        "credits": paper.credits_for_display,
                         "guest_form": guest,
                         "returning_guest": returning,
                         "subjects": base.subjects,

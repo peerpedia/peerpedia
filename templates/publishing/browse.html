@@ -26,7 +26,7 @@
       </div>
       <div class="paper-record">
         <h2><a class="paper-title" href="{{ paper.get_absolute_url }}">{{ paper.current.title }}</a></h2>
-        {% include 'includes/byline.html' %}
+        {% include 'includes/byline.html' with credits=paper.credits_for_display %}
       </div>
     </li>
   {% endfor %}</ol>
