@@ -10,7 +10,7 @@
   </header>
   <section class="preview-metadata">
     <h2>{{ data.title }}</h2>
-    {% if paper.wiki_enabled or editor %}{% include 'includes/byline.html' %}{% else %}<p class="author-list">{{ data.authors|linebreaksbr }}</p>{% endif %}
+    {% include 'includes/byline.html' %}
     <h3>Abstract</h3>
     <p class="abstract-text">{{ data.abstract|linebreaksbr }}</p>
     {% include "includes/subjects.html" %}

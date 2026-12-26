@@ -10,7 +10,14 @@ from .models import Paper, Submission
 def published_credits() -> QuerySet[Submission]:
     return (
         Submission.objects.filter(decision__action="accepted")
-        .only("paper_id", "base_id", "authors", "contributor_name", "restored_from_id")
+        .only(
+            "paper_id",
+            "base_id",
+            "authors",
+            "contributor_id",
+            "contributor_name",
+            "restored_from_id",
+        )
         .order_by("decision__created_at", "pk")
     )
 
@@ -55,6 +62,7 @@ def search_papers(query: str = "", subject: str = "", sort: str = "latest") -> Q
             Q(public_id__icontains=query)
             | Q(pk__in=Submission.objects.filter(public_id=query).values("paper_id"))
             | Q(current__title__icontains=query)
+            | Q(owner__username__icontains=query)
             | Q(
                 pk__in=published_credits()
                 .filter(base__isnull=True, authors__icontains=query)
