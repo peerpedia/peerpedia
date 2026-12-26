@@ -1,10 +1,18 @@
 """Shared public visibility queries for website and API readers."""
 
 from django.db import connection
-from django.db.models import Avg, Count, Q, F
+from django.db.models import Avg, Count, Q, F, Prefetch, QuerySet
 from django.http import Http404
 from .subjects import CATEGORIES, equivalent_codes, filter_codes
 from .models import Paper, Submission
+
+
+def published_credits() -> QuerySet[Submission]:
+    return (
+        Submission.objects.filter(decision__action="accepted")
+        .only("paper_id", "base_id", "authors", "contributor_name", "restored_from_id")
+        .order_by("decision__created_at", "pk")
+    )
 
 
 def public_papers():
@@ -30,7 +38,7 @@ def category_match(codes):
     return match
 
 
-def search_papers(query="", subject="", sort="latest"):
+def search_papers(query: str = "", subject: str = "", sort: str = "latest") -> QuerySet[Paper]:
     papers = public_papers().annotate(
         average=Avg("reviews__score", filter=Q(reviews__is_hidden=False)),
         review_count=Count("reviews", filter=Q(reviews__is_hidden=False)),
@@ -47,7 +55,20 @@ def search_papers(query="", subject="", sort="latest"):
             Q(public_id__icontains=query)
             | Q(pk__in=Submission.objects.filter(public_id=query).values("paper_id"))
             | Q(current__title__icontains=query)
-            | Q(current__authors__icontains=query)
+            | Q(
+                pk__in=published_credits()
+                .filter(base__isnull=True, authors__icontains=query)
+                .values("paper_id")
+            )
+            | Q(
+                pk__in=published_credits()
+                .filter(
+                    base__isnull=False,
+                    restored_from__isnull=True,
+                    contributor_name__icontains=query,
+                )
+                .values("paper_id")
+            )
             | Q(current__abstract__icontains=query)
             | Q(current__markdown__icontains=query)
         )
@@ -79,4 +100,6 @@ def search_papers(query="", subject="", sort="latest"):
     else:
         sort = "latest"
         papers = papers.order_by("-accepted_at", "-pk")
-    return papers
+    return papers.prefetch_related(
+        Prefetch("submissions", queryset=published_credits(), to_attr="credits")
+    )

@@ -1,6 +1,8 @@
 /* Native disclosures and fragment links also work when scripting is disabled. */
 /** @returns {void} */
 (() => {
+  const byline = document.querySelector(".reader-authors");
+  if (byline) document.querySelector("#paper-text > h1")?.after(byline);
   const contents = document.querySelector(".reader-contents");
   if (!contents) return;
   const outline = contents.querySelector(".reader-outline");

@@ -50,7 +50,7 @@ cd my-paper</code></pre>
 </section>
 <section id="login">
   <h2>Connect your account</h2>
-  <p>To submit changes, the CLI needs an <strong>access token</strong>, a credential that gives it limited permission to act through your account.</p>
+  <p>To submit changes from your account, the CLI needs an <strong>access token</strong>, a credential that gives it limited permission to act through your account.</p>
   <ol><li>Sign in on the website, verify your email, and accept the <a href="{% url 'agreements' %}">submission agreement</a>.</li><li>Open <strong>Account</strong> and select <a href="{% url 'access_tokens' %}">Access tokens</a>, confirm your password, and create a token. Enable <strong>Also allow publishing new papers</strong> if you want to create new work, rather than only propose edits.</li><li>Run the command below. Paste the token at the hidden prompt, not into the command itself.</li></ol>
   <pre><code>peerpedia login {{ site_url }}</code></pre>
   <p>If you signed up through Google and have no Peerpedia password, open <strong>Account</strong> and choose <strong>Add a password by email</strong> first.</p>
@@ -64,6 +64,8 @@ cd my-paper</code></pre>
   <pre><code>peerpedia push -m "State the compactness assumption before the proof"
 peerpedia status</code></pre>
   <p>This creates a public PR and prints its address. It does not replace the accepted paper yet, even if you are its author. Open the PR on the website to discuss it or, as the corresponding author, accept it.</p>
+  <details class="help-disclosure"><summary>Wiki edits</summary><div><pre><code>peerpedia push --guest --guest-name "Ada" --accept-agreement --confirm-rights
+peerpedia push --guest --confirm-rights</code></pre></div></details>
   <p>Add <code>--ai-assisted</code> to a push when AI helped prepare the text. Read the changes yourself before submitting them.</p>
 </section>
 <section id="publish">
@@ -86,7 +88,7 @@ peerpedia licenses --server {{ site_url }}</code></pre>
   <p>Check the files and their preview in your editor before publishing.</p>
   <pre><code>peerpedia diff
 peerpedia push -m "Initial publication"</code></pre>
-  <p class="notice"><strong>An initial push publishes immediately.</strong> The first submission creates the public paper. Later pushes propose revisions for separate acceptance. Keep the same working-copy folder to continue editing that paper.</p>
+  <p class="notice"><strong>An initial push publishes immediately.</strong> The first submission creates the public paper. Keep the same working-copy folder to continue editing that paper.</p>
 </section>
 <section id="chapters">
   <h2>Work with chapters</h2>

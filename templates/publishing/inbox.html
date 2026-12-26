@@ -23,7 +23,7 @@
       </div>
       <form method="post" action="{% url 'inbox_open' item.pk %}">{% csrf_token %}
         <input type="hidden" name="revision" value="{{ item.revision }}">
-        <button class="button secondary small">{% if item.pull_request_id %}View proposal{% elif item.kind == "pr_comment" %}View comments{% else %}View reviews{% endif %}</button>
+        <button class="button secondary small">{% if item.pull_request_id %}View proposal{% elif item.kind == "pr_comment" %}View comments{% elif item.kind == "wiki" %}View edit{% else %}View reviews{% endif %}</button>
       </form>
     </article>
   {% empty %}

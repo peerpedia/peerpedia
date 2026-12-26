@@ -1,5 +1,11 @@
 # Release notes
 
+## 0.2.1
+
+- Opt-in wiki editing, direct guest pushes and version restore with full history.
+- Alphabetical bylines and a separate corresponding author.
+- Guest ratings and written reviews.
+
 ## 0.2.0
 
 - Find words and phrases across chapters. Jump between highlighted matches and return to your reading position.

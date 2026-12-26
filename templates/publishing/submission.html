@@ -1,6 +1,6 @@
 {% extends "base.html" %}{% load static %}
 {% block head %}{% if submission.chapters and not user.is_authenticated %}<script defer src="{% static 'resume.js' %}"></script>{% endif %}{% endblock %}
-{% block title %}{% if submission.base_id %}Proposal{% else %}Published version{% endif %} · {{ submission.title }} · Peerpedia{% endblock %}
+{% block title %}{% if pr %}Proposal{% else %}Published version{% endif %} · {{ submission.title }} · Peerpedia{% endblock %}
 {% block content %}
 <article class="proposal-page">
   <header class="page-heading submission-heading">
@@ -8,7 +8,7 @@
     <h1>{{ submission.title }}</h1>
     <div class="meta-line">
       <span class="status {{ submission.status }}">{{ submission.status|title }}</span>
-      <span>{% if submission.base_id %}Proposed{% else %}Published{% endif %} by <strong>{{ submission.contributor_name }}</strong></span>
+      <span>{% if pr %}Proposed{% else %}Published{% endif %} by <strong>{{ submission.contributor_name }}</strong></span>
       <time datetime="{{ submission.created_at|date:'c' }}">{{ submission.created_at|date:'j M Y' }}</time>
       {% if submission.pk == paper.current_id %}<span>Latest accepted text</span>{% endif %}
     </div>

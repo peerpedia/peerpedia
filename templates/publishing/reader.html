@@ -92,6 +92,9 @@
       {% if not chapter_has_title %}
         <h1>{% if chapters %}{{ chapter.title }}{% else %}{{ submission.title }}{% endif %}</h1>
       {% endif %}
+      {% if not chapters or chapter_number == 1 %}
+        <div class="reader-authors">{{ authors }}<br>Corresponding author · {{ submission.paper.owner.username }}</div>
+      {% endif %}
       {{ body }}
       {% if chapters %}
         <nav class="chapter-footer" aria-label="Chapter navigation">

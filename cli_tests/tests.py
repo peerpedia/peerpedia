@@ -10,6 +10,7 @@ from unittest import skipUnless
 from unittest.mock import patch
 from django.contrib.staticfiles.testing import StaticLiveServerTestCase
 from django.db import connection
+from django.utils import timezone
 from django.test import SimpleTestCase, override_settings
 from accounts.tokens import issue_token
 from cli.peerpedia_cli import main as client
@@ -166,6 +167,29 @@ class CLIJourneys(StaticLiveServerTestCase):
 
     def fixture_paper(self):
         return publish(self.owner, document())
+
+    def test_wiki_guest_push(self: "CLIJourneys") -> None:
+        paper = self.fixture_paper()
+        paper.wiki_enabled_at = timezone.now()
+        paper.save()
+        self.command("clone", str(paper.pk), "wiki", "--server", self.live_server_url)
+        folder = self.root / "wiki"
+        source = folder / "paper.md"
+        source.write_text("# Fix one\n")
+        self.command("push", "--guest", folder=folder, failure="rights_required")
+        options = ("push", "--guest", "--confirm-rights")
+        self.command(*options, folder=folder, failure="agreement_required")
+        first = self.command(*options, "--guest-name", "Ada", "--accept-agreement", folder=folder)
+        self.assertEqual(first["status"], "accepted")
+        self.assertIsNone(first["pull_request"])
+        self.assertEqual(self.command(*options, folder=folder)["status"], "unchanged")
+        source.write_text("# Fix two\n")
+        second = self.command(*options, folder=folder)
+        paper.refresh_from_db()
+        self.assertEqual(paper.current.hash, second["hash"])
+        self.assertEqual(paper.current.base.hash, first["hash"])
+        self.assertEqual(paper.current.contributor_id, paper.current.base.contributor_id)
+        self.assertEqual(paper.byline, ["Ada", "Ada Example", "Bo Example"])
 
     def test_read_reviews_and_update_multi_snapshot_pr(self: "CLIJourneys") -> None:
         paper = self.fixture_paper()

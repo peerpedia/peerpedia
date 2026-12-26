@@ -6,6 +6,8 @@ from concurrent.futures import ThreadPoolExecutor
 import threading
 from unittest import skipUnless
 from django.db import connection, connections
+from django.http import HttpResponse
+from .licensing import VERSION
 from django.test import Client, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 from accounts.tokens import issue_token
@@ -35,6 +37,79 @@ class APITests(TestCase):
             HTTP_AUTHORIZATION="Bearer " + (token or self.raw),
             HTTP_IDEMPOTENCY_KEY=str(key or uuid.uuid4()),
         )
+
+    def guest_push(
+        self: "APITests", payload: dict[str, object], key: uuid.UUID | None = None
+    ) -> HttpResponse:
+        return self.client.post(
+            "/api/v1/guest-push/",
+            data=json.dumps(payload),
+            content_type="application/json",
+            HTTP_X_PEERPEDIA_GUEST="a" * 32,
+            HTTP_IDEMPOTENCY_KEY=str(key or uuid.uuid4()),
+        )
+
+    def test_guest_wiki_scope_consent_and_rate(self: "APITests") -> None:
+        agreement = {"version": VERSION, "agree": True, "guest_name": "Irene"}
+        payload = {**self.data, "guest": agreement, "rights_confirmed": True}
+        self.assertEqual(self.guest_push(payload).json()["error"]["code"], "wiki_disabled")
+        self.paper.wiki_enabled_at = timezone.now()
+        self.paper.save()
+        for change, code in [
+            ({"paper_id": None, "base_hash": None}, "wiki_required"),
+            ({"pull_request_id": str(uuid.uuid4()), "expected_head": "x" * 64}, "wiki_required"),
+            ({"guest": {**agreement, "agree": False}}, "agreement_required"),
+            ({"guest": {**agreement, "version": "old"}}, "agreement_required"),
+            ({"rights_confirmed": False}, "rights_required"),
+        ]:
+            self.assertEqual(self.guest_push({**payload, **change}).json()["error"]["code"], code)
+        self.assertEqual(self.guest_push(payload).status_code, 429)
+        self.assertEqual(Submission.objects.count(), 1)
+
+    def test_guest_cannot_gain_credit_for_empty_edits_or_replace_authors(self: "APITests") -> None:
+        self.paper.wiki_enabled_at = timezone.now()
+        self.paper.save()
+        payload = {
+            **self.data,
+            "guest": {"version": VERSION, "agree": True, "guest_name": "Eve"},
+            "rights_confirmed": True,
+        }
+        for change in ({"authors": "Eve"}, {"markdown": self.paper.current.markdown}):
+            response = self.guest_push({**payload, **change})
+            self.assertEqual(response.json()["error"]["code"], "invalid_document")
+        self.assertNotIn("Eve", self.paper.byline)
+        self.assertEqual(Submission.objects.count(), 1)
+
+    def test_wiki_push_retry_and_stale_base(self: "APITests") -> None:
+        self.paper.wiki_enabled_at = timezone.now()
+        self.paper.save()
+        self.assertEqual(self.send().json()["error"]["code"], "rights_required")
+        key = uuid.uuid4()
+        data = {
+            **self.data,
+            "guest": {"version": VERSION, "agree": True, "guest_name": "Irene"},
+            "rights_confirmed": True,
+        }
+        first = self.guest_push(data, key)
+        self.assertEqual(first.status_code, 201, first.content)
+        self.assertEqual(first.json()["status"], "accepted")
+        self.assertEqual(first.json()["authors"], ["Ada Example", "Bo Example", "Irene"])
+        self.assertEqual(first.json()["corresponding_author"], "owner")
+        again = self.guest_push(data, key)
+        self.assertEqual(again.status_code, 200)
+        self.assertEqual(again.json()["hash"], first.json()["hash"])
+        self.assertEqual(self.guest_push(data).json()["error"]["code"], "stale_base")
+        self.data.update(
+            base_hash=first.json()["hash"], rights_confirmed=True, markdown="# Newest version"
+        )
+        result = self.send()
+        self.assertEqual(result.status_code, 201, result.content)
+        self.assertEqual(result.json()["status"], "accepted")
+        self.paper.refresh_from_db()
+        self.assertIn("other", self.paper.byline)
+        self.assertEqual(self.paper.current.hash, result.json()["hash"])
+        self.assertEqual(Submission.objects.count(), 3)
+        self.assertFalse(self.paper.pull_requests.exists())
 
     def test_public_download_contains_verifiable_snapshot(self):
         record = self.client.get(f"/api/v1/papers/{self.paper.pk}/").json()["current"]

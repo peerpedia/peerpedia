@@ -1,3 +1,4 @@
+from collections.abc import Iterable
 import hashlib
 import json
 import uuid
@@ -19,6 +20,21 @@ class Paper(models.Model):
     created_at = models.DateTimeField(default=timezone.now, editable=False)
     accepted_at = models.DateTimeField(default=timezone.now, db_index=True)
     is_hidden = models.BooleanField(default=False, db_index=True)
+
+    wiki_enabled_at = models.DateTimeField(null=True, editable=False)
+
+    @property
+    def wiki_enabled(self: "Paper") -> bool:
+        return self.wiki_enabled_at is not None
+
+    @property
+    def byline(self: "Paper") -> list[str]:
+        from .queries import published_credits
+
+        rows = getattr(self, "credits", None)
+        if rows is None:
+            rows = published_credits().filter(paper_id=self.pk)
+        return author_names(rows)
 
     def get_absolute_url(self):
         from django.urls import reverse
@@ -65,7 +81,28 @@ class FrozenRecord(models.Model):
         raise ValidationError("Historical records cannot be deleted.")
 
 
+def author_names(rows: "Iterable[Submission]") -> list[str]:
+    names: dict[str, str] = {}
+    for row in rows:
+        if row.base_id is None:
+            for name in row.authors.splitlines():
+                if name.strip():
+                    names.setdefault(name.strip().casefold(), name.strip())
+        elif not row.restored_from_id:
+            name = row.contributor_name
+            if name.startswith("Guest · "):
+                _, _, value = name.partition(" · ")
+                name = value.rpartition(" · ")[0]
+            if name.strip():
+                names.setdefault(name.strip().casefold(), name.strip())
+    return sorted(names.values(), key=str.casefold)
+
+
 class Submission(FrozenRecord):
+    restored_from = models.ForeignKey(
+        "self", null=True, on_delete=models.PROTECT, related_name="+", editable=False
+    )
+
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     paper = models.ForeignKey(Paper, on_delete=models.PROTECT, related_name="submissions")
     contributor = models.ForeignKey(
@@ -150,6 +187,18 @@ class Submission(FrozenRecord):
         from .subjects import subject_links
 
         return subject_links(self.primary_category, self.secondary_categories)
+
+    @property
+    def byline(self: "Submission") -> list[str]:
+        from .queries import published_credits
+
+        if self.status != "accepted":
+            return self.authors.splitlines()
+        return author_names(
+            published_credits().filter(
+                paper_id=self.paper_id, decision__created_at__lte=self.decision.created_at
+            )
+        )
 
     def manifest(self):
         manifest = {
@@ -554,6 +603,7 @@ class SubmissionSource(FrozenRecord):
 
 
 class Notification(models.Model):
+    submission = models.ForeignKey(Submission, null=True, on_delete=models.CASCADE)
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications"
     )

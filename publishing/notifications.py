@@ -12,11 +12,12 @@ from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 from django.views.decorators.http import require_POST
-from .models import Notification, Paper, PullRequest
+from .models import Notification, Paper, PullRequest, Submission
 
 LABELS = {
     "decision": "Proposal decision",
     "proposal": "New proposal activity",
+    "wiki": "Published edit",
     "review": "New or updated review",
     "pr_comment": "New comments",
 }
@@ -36,8 +37,9 @@ def notify(
     kind: str,
     *,
     pr: PullRequest | None = None,
+    submission: Submission | None = None,
 ) -> None:
-    key = f"{kind}:{pr.pk if pr else paper.pk}"
+    key = f"{kind}:{(pr or submission or paper).pk}"
     for user_id in sorted(set(recipients) - {actor.pk}):
         record, created = Notification.objects.get_or_create(
             user_id=user_id,
@@ -45,6 +47,7 @@ def notify(
             defaults={
                 "actor": actor,
                 "paper": paper,
+                "submission": submission,
                 "pull_request": pr,
                 "kind": kind,
             },
@@ -65,8 +68,11 @@ def notify(
 def destination(item: Notification) -> str:
     if item.pull_request_id:
         return reverse("pull_request", args=[item.pull_request_id])
+    if item.submission_id:
+        return item.submission.get_absolute_url() + (
+            "#conversation" if item.kind == "pr_comment" else ""
+        )
     if item.kind == "pr_comment":
-        # Only the original publication has no proposal thread.
         return item.paper.submissions.get(base=None).get_absolute_url() + "#conversation"
     return item.paper.get_absolute_url() + "#reviews"
 
