@@ -144,3 +144,6 @@ details[open] > summary { margin-bottom:.5rem; }
   .facts,.hash-info { grid-template-columns:minmax(0,1fr); gap:.25rem; }
   .facts dd,.hash-info dd { margin-bottom:.35rem; }
 }
+.guest-fields { margin:1rem 0; padding:1rem; border:1px solid var(--line); min-width:0; }
+.guest-fields legend { padding:0 .45rem; font:600 .92rem var(--sans); }
+.guest-fields .field { margin-bottom:.75rem; }

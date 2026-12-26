@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { cp } from "node:fs/promises";
 import { dirname } from "node:path";
@@ -16,3 +17,19 @@ const themeStylesheet = fileURLToPath(
 // Keep the TikZ font URLs already stored in published reading copies.
 const destination = new URL("../static/vendor/bananamark/", import.meta.url);
 await cp(dirname(themeStylesheet), destination, { recursive: true });
+
+// Use the shared renderer's build tools without bundling the offline diagram engines.
+const renderer = new URL("../packages/peerpedia-renderer/", import.meta.url);
+const { build } = createRequire(new URL("package.json", renderer))("esbuild");
+await build({
+  entryPoints: [
+    fileURLToPath(new URL("browser/preview.ts", renderer)),
+    "online.ts",
+  ],
+  entryNames: "[name]",
+  outdir: fileURLToPath(destination),
+  target: "es2022",
+  bundle: true,
+  minify: true,
+  legalComments: "eof",
+});

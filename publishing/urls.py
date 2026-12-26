@@ -1,7 +1,7 @@
 from django.urls import path
 from django.views.generic import RedirectView, TemplateView
 from . import views, drafts, notifications
-from . import licensing, reading
+from . import editor, licensing, reading
 
 urlpatterns = [
     path("submissions/<paper_code:public_id>/", views.snapshot_detail, name="snapshot"),
@@ -37,7 +37,7 @@ urlpatterns = [
     path("write/", RedirectView.as_view(pattern_name="publish"), name="write"),
     path(
         "papers/<uuid:paper_id>/edit/",
-        RedirectView.as_view(pattern_name="propose"),
+        editor.editor,
         name="edit_paper",
     ),
     path(

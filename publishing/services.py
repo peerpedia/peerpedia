@@ -45,8 +45,6 @@ def propose(
                 "This paper has a newer accepted version. Update your base before submitting."
             )
         prepared = prepare(data, paper.current)
-    if str(prepared.base_id) != str(base_id):
-        raise ValidationError("Prepared content does not match this submission's base.")
     return _propose(
         user,
         paper_id,
@@ -111,7 +109,9 @@ def _propose(
     pull_request_id: UUID | None,
     expected_head: UUID | None,
 ) -> Submission:
-    require_verified(user)
+    # Both verified contributors and consenting guests must use the reviewed base.
+    if str(prepared.base_id) != str(base_id):
+        raise ValidationError("Prepared content does not match this submission's base.")
     from .licensing import require_agreement, paper_license
 
     agreement = require_agreement(user)

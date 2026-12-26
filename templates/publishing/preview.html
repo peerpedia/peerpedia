@@ -19,7 +19,7 @@
     <section><h2>What changed?</h2><p>{{ data.explanation|linebreaksbr }}</p></section>
     <details class="diff-details" open><summary>Changes to the paper</summary>{% include "includes/diff.html" %}</details>
   {% endif %}
-  <details class="render-preview disclosure" {% if not paper %}open{% endif %}>
+  <details class="render-preview disclosure" {% if not paper or editor %}open{% endif %}>
     <summary>Rendered document</summary>
     <div class="markdown-body peerpedia-article">{{ body }}</div>
   </details>
@@ -29,10 +29,11 @@
     <form method="post">
       {% csrf_token %}
       <input type="hidden" name="token" value="{{ token }}">
+      {% include "includes/guest.html" %}
       {% include "includes/publication_consent.html" %}
       <div class="actions">
         <button type="submit" name="action" value="confirm" class="button">{% if paper %}Submit proposal{% else %}Publish paper{% endif %}</button>
-        <button type="submit" name="action" value="edit" formnovalidate class="button secondary">Edit upload</button>
+        <button type="submit" name="action" value="edit" formnovalidate class="button secondary">{% if editor %}Back to editor{% else %}Edit upload{% endif %}</button>
       </div>
     </form>
   </section>

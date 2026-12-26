@@ -168,6 +168,41 @@ class BrowserJourneys(StaticLiveServerTestCase):
         })""")
         self.assertLessEqual(layout["width"], layout["viewport"] + 1, str(layout))
 
+    def test_guest_editor_and_comment(self: "BrowserJourneys") -> None:
+        paper = self.fixture_paper()
+        page = self.page
+        page.goto(self.live_server_url + paper.get_absolute_url())
+        page.get_by_role("link", name="Edit as guest").click()
+        source = page.get_by_label("Markdown source")
+        expect(source).to_have_value(SOURCE)
+        self.assert_math()
+        with page.expect_request("**/edit/") as review:
+            source.fill(REVISED)
+            expect(page.locator("#preview-body")).to_contain_text("Corrected proof")
+            page.set_viewport_size({"width": 375, "height": 812})
+            self.assert_no_page_overflow()
+            page.get_by_label("What changed?").fill("Fix the proof")
+            page.get_by_role("button", name="Review changes").click()
+        self.assertEqual(review.value.method, "POST")
+        expect(page.locator(".diff-line.addition").last).to_contain_text("Corrected proof")
+        page.get_by_role("button", name="Back to editor").click()
+        expect(source).to_have_value(REVISED)
+        page.get_by_role("button", name="Review changes").click()
+        page.get_by_label("Guest name").fill("Visitor")
+        page.get_by_label("I accept the").check()
+        page.get_by_label("I have authority").check()
+        page.get_by_role("button", name="Submit proposal").click()
+        expect(page.locator(".status").first).to_have_text("Pending")
+        expect(page.locator(".submission-heading")).to_contain_text("Visitor")
+        page.goto(self.live_server_url + paper.read_url)
+        expect(page.locator("#paper-text")).to_contain_text("Original proof.")
+        page.get_by_role("link", name="Comment", exact=True).click()
+        page.get_by_label("Add to the conversation").fill("Why does this step work?")
+        page.get_by_label("I accept the").check()
+        page.get_by_role("button", name="Post comment").click()
+        expect(page.locator("#conversation .review")).to_contain_text("Why does this step work?")
+        self.assert_no_page_overflow()
+
     def test_chapter_citations_and_source_handoff(self: "BrowserJourneys") -> None:
         from publishing.test_chapters import course
 

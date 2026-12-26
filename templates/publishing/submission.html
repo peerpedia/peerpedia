@@ -85,9 +85,7 @@
     {% empty %}<p class="muted">No comments yet.</p>{% endfor %}
     <div class="form-panel">
       {% with destination=request.get_full_path|urlencode %}
-        {% if not user.is_authenticated %}
-          <a href="{% url 'login' %}?next={{ destination }}%23conversation">Sign in to comment</a>
-        {% elif not user.email_verified %}
+        {% if user.is_authenticated and not user.email_verified %}
           <a href="{% url 'verification_needed' %}?next={{ destination }}%23conversation">Verify your email to comment</a>
         {% elif needs_agreement %}
           <a href="{% url 'agreements' %}?next={{ destination }}%23conversation">Review the contribution agreement to comment</a>
@@ -95,6 +93,7 @@
           <form action="{% url 'comment' submission.pk %}" method="post">
             {% csrf_token %}
             {% include "includes/form.html" with form=comment_form %}
+            {% include 'includes/guest.html' %}
             <button class="button">Post comment</button>
           </form>
         {% endif %}

@@ -1,0 +1,42 @@
+{% extends "base.html" %}{% load static %}
+{% block title %}Edit {{ paper.current.title }} · Peerpedia{% endblock %}
+{% block layout %}online-editor{% endblock %}
+{% block head %}
+  {% include "includes/math.html" %}
+  <link rel="stylesheet" href="{% static 'editor.css' %}">
+  <script defer src="{% static 'vendor/bananamark/online.js' %}"></script>
+{% endblock %}
+{% block content %}
+<a class="breadcrumb" href="{{ paper.get_absolute_url }}">← Paper details</a>
+<header class="section-heading">
+  <h1>{{ paper.current.title }}</h1>
+  <a class="small-text" href="{% url 'help_writing' %}" target="_blank" rel="noopener">Writing guide ↗</a>
+</header>
+<p class="small-text">{% if not user.is_authenticated %}Editing as a guest. {% endif %}{% if paper.current.chapters %}Edit one chapter per proposal. {% endif %}Only the corresponding author can accept your changes.</p>
+{% if paper.current.chapters %}
+<details class="editor-chapters">
+  <summary>{{ chapter.title }} · Change chapter</summary>
+  <ol>{% for item in paper.current.chapters %}<li><a href="?chapter={{ item.id }}"{% if item.id == chapter.id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>{% endfor %}</ol>
+</details>
+{% endif %}
+<form id="paper-editor" method="post" data-worker="{% static 'vendor/bananamark/preview.js' %}">
+  {% csrf_token %}{{ form.base }}{{ form.base.errors }}
+  {% if form.non_field_errors %}<div class="notice error" role="alert">{{ form.non_field_errors }}</div>{% endif %}
+  {{ form.markdown.errors }}
+  <div class="editor-panes">
+    <div>
+      <div class="pane-title"><label for="id_markdown">Markdown</label><button type="reset">Reset changes</button></div>
+      {{ form.markdown }}
+    </div>
+    <section aria-label="Live preview">
+      <div class="pane-title">Preview <span role="status" id="preview-status">Loading…</span></div>
+      <div id="preview-body" class="markdown-body peerpedia-article" tabindex="0"></div>
+    </section>
+  </div>
+  <p class="help">Your draft stays in this tab until you choose <strong>Review changes</strong> to compile the full paper, including diagrams.</p>
+  {% include "includes/form_field.html" with field=form.explanation %}
+  <div class="actions"><button class="button" type="submit">Review changes</button>
+    <a href="{{ paper.current.get_absolute_url }}#conversation">Leave a comment instead</a></div>
+</form>
+{{ preview|json_script:"preview-input" }}
+{% endblock %}

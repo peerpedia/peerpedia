@@ -18,7 +18,7 @@ LABELS = {
     "decision": "A PR received a decision",
     "proposal": "New PR activity",
     "review": "A paper review was posted or updated",
-    "pr_comment": "New PR comments",
+    "pr_comment": "New comments",
 }
 
 
@@ -65,6 +65,9 @@ def notify(
 def destination(item: Notification) -> str:
     if item.pull_request_id:
         return reverse("pull_request", args=[item.pull_request_id])
+    if item.kind == "pr_comment":
+        # Only the original publication has no proposal thread.
+        return item.paper.submissions.get(base=None).get_absolute_url() + "#conversation"
     return item.paper.get_absolute_url() + "#reviews"
 
 

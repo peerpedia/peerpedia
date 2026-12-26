@@ -8,7 +8,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core import signing
 from django.core.exceptions import ValidationError
 from django.core.paginator import Paginator
-from django.db import connection, IntegrityError
+from django.db import connection, IntegrityError, transaction
 from django.db.models import Avg, Count
 from django.http import HttpRequest, HttpResponse, JsonResponse, Http404
 from django.shortcuts import get_object_or_404, redirect, render
@@ -17,6 +17,7 @@ from django.utils.safestring import mark_safe
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
 from accounts.security import limited, verified_required
+from .editor import GuestForm
 from .forms import CommentForm, ReviewForm, UploadForm
 from .licensing import PublicationConsentForm, agreement_required
 from .models import (
@@ -507,6 +508,9 @@ def submission_detail(request: HttpRequest, submission_id: uuid.UUID) -> HttpRes
             and submission.base_id != submission.paper.current_id,
             "comments": comments.filter(is_hidden=False).select_related("user", "submission"),
             "comment_form": CommentForm(),
+            "guest_form": None
+            if request.user.is_authenticated
+            else GuestForm(initial={"guest_name": request.session.get("guest_name", "")}),
             "pr": pr,
             "commits": pr.commits.select_related("submission") if pr else [],
         },
@@ -561,23 +565,20 @@ def review(request, paper_id):
     )
 
 
-@verified_required
-@require_POST
-@limited("comment", limit=40, seconds=3600)
-@agreement_required
-def comment(request, submission_id):
+@transaction.atomic
+def post_comment(request: HttpRequest, submission_id: uuid.UUID) -> HttpResponse:
     submission = get_object_or_404(submission_queryset(), pk=submission_id)
     form = CommentForm(request.POST)
-    if form.is_valid():
-        Comment.objects.create(
-            submission=submission, user=request.user, text=form.cleaned_data["text"]
-        )
+    guest = None if request.user.is_authenticated else GuestForm(request.POST)
+    if form.is_valid() and (guest is None or guest.is_valid()):
+        actor = guest.actor(request) if guest is not None else request.user
+        Comment.objects.create(submission=submission, user=actor, text=form.cleaned_data["text"])
         from .notifications import notify
 
         pr = submission.pr_commit.request if hasattr(submission, "pr_commit") else None
         notify(
             [submission.paper.owner_id, submission.contributor_id],
-            request.user,
+            actor,
             submission.paper,
             "pr_comment",
             pr=pr,
@@ -586,9 +587,19 @@ def comment(request, submission_id):
     return render(
         request,
         "publishing/comment_form.html",
-        {"form": form, "submission": submission},
+        {"form": form, "submission": submission, "guest_form": guest},
         status=400,
     )
+
+
+member_comment = verified_required(agreement_required(limited("comment", 40, 3600)(post_comment)))
+guest_comment = limited("guest-comment", 12, 3600)(post_comment)
+
+
+@require_POST
+def comment(request: HttpRequest, submission_id: uuid.UUID) -> HttpResponse:
+    handler = member_comment if request.user.is_authenticated else guest_comment
+    return handler(request, submission_id=submission_id)
 
 
 def compare(request, paper_id):
