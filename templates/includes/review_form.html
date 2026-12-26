@@ -1,0 +1,6 @@
+<form action="{% url 'review' paper.pk %}" method="post">
+  {% csrf_token %}
+  {% include 'includes/form.html' with form=review_form %}
+  {% include 'includes/guest.html' %}
+  <button class="button">{% if own_review %}Save review{% else %}Publish review{% endif %}</button>
+</form>

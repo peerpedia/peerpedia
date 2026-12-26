@@ -6,7 +6,7 @@ from django.urls import reverse
 from accounts.models import User
 from . import bananamark
 from .licensing import VERSION, acceptance
-from .models import Comment, Notification, Submission
+from .models import Comment, Notification, Review, Submission
 from .notifications import destination
 from .services import decide, propose, publish
 from .test_chapters import course
@@ -22,6 +22,7 @@ class GuestEditorTests(TestCase):
         self.base = self.paper.current
         self.edit = reverse("edit_paper", args=[self.paper.pk]) + "?chapter=proof"
         self.comment = reverse("comment", args=[self.base.pk])
+        self.review = reverse("review", args=[self.paper.pk])
         self.guest = {"guest_name": "Sam", "version": VERSION, "agree": "on"}
         self.changes = {
             "base": str(self.base.pk),
@@ -121,11 +122,66 @@ class GuestEditorTests(TestCase):
             self.client.get(self.base.get_absolute_url()), "&lt;b&gt;Question&lt;/b&gt;"
         )
         self.assertEqual(self.client.post(reverse("publish")).status_code, 302)
-        self.assertEqual(self.client.post(reverse("review", args=[self.paper.pk])).status_code, 302)
         with patch("accounts.security.consume_limit", return_value=False):
             self.assertEqual(self.client.post(self.comment, data).status_code, 429)
             self.assertEqual(self.client.post(self.edit, self.changes).status_code, 429)
         self.assertEqual(Comment.objects.count(), 1)
+
+    def test_guest_rating_is_editable_only_in_its_session(self: "GuestEditorTests") -> None:
+        data = {**self.guest, "score": 5, "text": "<b>Useful</b>"}
+        self.client.post(self.comment, {**self.guest, "text": "One question."})
+        detail = self.paper.get_absolute_url()
+        self.assertRedirects(self.client.post(self.review, data), detail + "#reviews")
+        original = Review.objects.get()
+        self.assertEqual(original.user, Comment.objects.get().user)
+        self.assertFalse(original.user.is_active)
+        self.assertIsNotNone(acceptance(original.user))
+        self.assertEqual(Notification.objects.get(kind="review").actor, original.user)
+        page = self.client.get(detail)
+        self.assertContains(page, "&lt;b&gt;Useful&lt;/b&gt;")
+        self.assertEqual(page.context["own_review"], original)
+        other = Client()
+        self.assertIsNone(other.get(detail).context["own_review"])
+        self.assertEqual(other.post(self.review, {**data, "score": 1}).status_code, 302)
+        self.client.post(self.comment, {**self.guest, "guest_name": "Other", "text": "Thanks"})
+        self.assertEqual(
+            self.client.post(self.review, {**data, "guest_name": "Other", "score": 3}).status_code,
+            302,
+        )
+        original.refresh_from_db()
+        self.assertEqual(original.score, 3)
+        self.assertIn("Sam", original.user.username)
+        self.assertEqual(self.client.get(detail).context["stats"], {"average": 2.0, "count": 2})
+        original.is_hidden = True
+        original.save(update_fields=["is_hidden"])
+        self.assertEqual(self.client.post(self.review, data).status_code, 403)
+        self.assertEqual(self.client.get(detail).context["stats"], {"average": 1.0, "count": 1})
+
+    def test_guest_rating_requires_valid_consent_and_limits_attempts(
+        self: "GuestEditorTests",
+    ) -> None:
+        data = {**self.guest, "score": 4, "text": "Clear."}
+        self.assertEqual(self.client.get(self.review).status_code, 405)
+        self.assertEqual(Client(enforce_csrf_checks=True).post(self.review, data).status_code, 403)
+        for invalid in (
+            {"agree": ""},
+            {"version": "old"},
+            {"text": " "},
+            {"score": 6},
+            {"guest_name": "<Sam>"},
+        ):
+            response = self.client.post(self.review, {**data, **invalid})
+            self.assertContains(response, "Guest name", status_code=400)
+        self.assertFalse(Review.objects.exists())
+        self.assertEqual(User.objects.count(), 1)
+        self.assertEqual(self.client.post(self.review, {**data, "guest_name": ""}).status_code, 302)
+        self.assertEqual(Client().post(self.review, data).status_code, 429)
+        self.assertEqual(Review.objects.count(), 1)
+        self.paper.is_hidden = True
+        self.paper.save(update_fields=["is_hidden"])
+        self.assertEqual(
+            self.client.post(self.review, data, REMOTE_ADDR="192.0.2.1").status_code, 404
+        )
 
     def test_guest_limits_follow_address_even_after_renaming(self: "GuestEditorTests") -> None:
         for i in range(13):
@@ -148,16 +204,17 @@ class GuestEditorTests(TestCase):
     def test_account_without_agreement_cannot_bypass_consent(self: "GuestEditorTests") -> None:
         other = User.objects.create_user("reader", "reader@example.com")
         self.client.force_login(other)
-        data = {**self.guest, "text": "Hello"}
-        self.assertRedirects(
-            self.client.post(self.comment, data),
-            reverse("verification_needed"),
-            fetch_redirect_response=False,
-        )
+        data = {**self.guest, "text": "Hello", "score": 4}
+        for url in (self.review, self.comment):
+            self.assertRedirects(
+                self.client.post(url, data),
+                reverse("verification_needed"),
+                fetch_redirect_response=False,
+            )
         from allauth.account.models import EmailAddress
 
         EmailAddress.objects.create(user=other, email=other.email, verified=True)
-        for url in (self.edit, self.comment):
+        for url in (self.edit, self.comment, self.review):
             response = self.client.post(url, data)
             self.assertTrue(response.url.startswith(reverse("agreements")))
         self.assertFalse(Comment.objects.exists())

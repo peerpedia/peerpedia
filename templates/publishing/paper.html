@@ -11,18 +11,14 @@
     </div>
     <div class="review-list">
     {% if own_review.is_hidden %}<p class="muted">Your review was hidden by a moderator.</p>
-    {% elif user.is_authenticated and user.email_verified and not needs_agreement %}
+    {% elif guest_form or user.email_verified and not needs_agreement %}
       <details class="review-composer"{% if request.GET.compose %} open{% endif %}>
-        <summary>{% if own_review %}Edit your review{% else %}Write a review{% endif %}</summary>
-        <form action="{% url 'review' paper.pk %}" method="post">{% csrf_token %}
-          {% include 'includes/form.html' with form=review_form %}
-          <button class="button">{% if own_review %}Save review{% else %}Publish review{% endif %}</button>
-        </form>
+        <summary>{% if own_review %}Edit your review{% elif guest_form %}Rate and review as guest{% else %}Write a review{% endif %}</summary>
+        {% include 'includes/review_form.html' %}
       </details>
     {% else %}
       {% with destination=request.path|add:'?compose=1#reviews'|urlencode %}
-        {% if not user.is_authenticated %}<a class="review-action" href="{% url 'login' %}?next={{ destination }}">Sign in to write a review</a>
-        {% elif not user.email_verified %}<a class="review-action" href="{% url 'verification_needed' %}?next={{ destination }}">Verify your email to write a review</a>
+        {% if not user.email_verified %}<a class="review-action" href="{% url 'verification_needed' %}?next={{ destination }}">Verify your email to write a review</a>
         {% else %}<a class="review-action" href="{% url 'agreements' %}?next={{ destination }}">Accept the agreement to write a review</a>{% endif %}
       {% endwith %}
     {% endif %}

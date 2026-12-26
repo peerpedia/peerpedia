@@ -41,7 +41,7 @@ class GuestForm(AcceptanceForm):
         error_messages={"invalid": "Use letters, numbers, spaces, hyphens or underscores."},
     )
 
-    def actor(self: "GuestForm", request: HttpRequest) -> User:
+    def _identity(self: "GuestForm", request: HttpRequest) -> User:
         # No sign-in, verified address, password or access to account features.
         name = self.cleaned_data["guest_name"]
         key = request.session.get("guest_key")
@@ -55,6 +55,10 @@ class GuestForm(AcceptanceForm):
             is_active=False,
             defaults={"password": make_password(None)},
         )
+        return user
+
+    def actor(self: "GuestForm", request: HttpRequest, *, reviewer: User | None = None) -> User:
+        user = reviewer or self._identity(request)
         AgreementAcceptance.objects.get_or_create(
             user=user, version=VERSION, document_hash=document_hash()
         )

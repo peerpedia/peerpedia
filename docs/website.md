@@ -22,7 +22,7 @@ See the [plugin introduction](../README.md) for official installation, offline w
 - SHA-256 submission hashes, independent verification manifests, permanent source snapshots, and database triggers preventing updates/deletions of historical records.
 - Whole-submission acceptance by the corresponding author only. Stale proposals require a new submission.
 - Public accepted/rejected/withdrawn history, Markdown and metadata diffs, arbitrary accepted-version comparisons, and separate contribution credit.
-- One editable rating-and-written-review per user per paper, including the paper's own author. Reviews sort by original posting time.
+- One editable star rating with a written review per account or guest session per paper. Reviews sort by original posting time.
 - Public conversations about proposed revisions.
 - Administrator content hiding/restoration and account disabling.
 - Public usage guide with website workflows, local CLI/AI instructions, and links to the source and developer.
@@ -60,7 +60,7 @@ This only operates in development mode and on a database with no existing papers
 
 ### Accounts and local email
 
-Website registration and email confirmation use django-allauth. Users can sign in before confirming their email. Publishing and reviewing require a verified address.
+Website registration and email confirmation use django-allauth. Users can sign in before confirming their email. Contributing from an account requires a verified address. Guests can comment, review and propose edits without registering.
 
 In local development, outgoing messages are printed in the server terminal instead of sent: open the verification URL printed there, then confirm it. Password-recovery URLs appear in the same terminal. Treat those URLs as credentials; do not share them.
 
@@ -414,11 +414,13 @@ For actual disaster recovery, stop writes and restore the chosen backup into a *
 - Self-hosted installations require verified domain and SMTP configuration, an administrator account, system security updates, and off-server backups.
 
 
-### Editing and commenting as a guest
+### Editing, commenting and reviewing as a guest
 
 Choose **Edit as guest** on a paper or **Edit** in the reader. The browser worker previews Markdown and math locally. **Review changes** compiles the full paper with diagrams. Each proposal edits one file and preserves the other chapters, metadata, bibliography and license. The author decides whether to accept it.
 
-**Comment** opens the conversation for that version. Guests accept the current agreement on each public submission. The browser session remembers an optional guest name and a random identifier. Per IP address, the hourly limits are 12 guest comment attempts, 6 guest proposal submissions and 40 editor form requests. Uploads, ratings, author decisions and API writes still require a verified account.
+**Comment** opens the conversation for that version. **Rate and review as guest** adds a one-to-five-star rating and written review to the whole paper. The same browser session can update the review under its original guest identity. Changing the name on a later comment does not create a second rating.
+
+Guests accept the current agreement on each public submission. The browser session remembers an optional guest name and a random identifier. Per IP address, the hourly limits are 12 guest comment attempts, 6 guest review attempts, 6 guest proposal submissions and 40 editor form requests. Uploads, author decisions and API writes still require a verified account.
 
 ### Uploads, revisions, and old drafts
 
