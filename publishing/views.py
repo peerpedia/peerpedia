@@ -171,6 +171,21 @@ def reader(request: HttpRequest, submission: Submission) -> HttpResponse:
         )
         response["Retry-After"] = "30"
         return response
+    if submission.chapters and request.GET.get("find") == "1":
+        # Only send other chapters on demand. The query stays in the browser.
+        response = JsonResponse(
+            {
+                entry["id"]: [
+                    "" if any(h.get("title") for h in entry["headings"]) else chapter["title"],
+                    entry["html"],
+                ]
+                for entry, chapter in zip(refs.result["pages"], chapters, strict=True)
+                if entry["id"] != request.GET.get("chapter")
+            },
+            json_dumps_params={"ensure_ascii": False},
+        )
+        response["Cache-Control"] = "private, no-store"
+        return response
     requested = request.GET.get("chapter")
     resume = request.GET.get("resume") == "1"
     saved = None
@@ -235,6 +250,7 @@ def reader(request: HttpRequest, submission: Submission) -> HttpResponse:
                 "progress_url": reverse("reading_progress", args=[submission.paper_id])
                 if request.user.is_authenticated
                 else "",
+                "chapter_order": [p["id"] for p in chapters],
                 "chapters": {
                     p["id"]: reader_url + "?" + urlencode({"chapter": p["id"]}) for p in chapters
                 },

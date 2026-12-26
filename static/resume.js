@@ -39,8 +39,18 @@
     ? config.saved
     : guestPosition(config.paper);
   const query = new URLSearchParams(location.search);
+  // A deliberate return from a search or citation takes priority over auto-resume.
+  let returning = false;
+  try {
+    const target = JSON.parse(
+      sessionStorage.getItem("peerpedia:return-position"),
+    );
+    returning = target?.url === location.href;
+  } catch (_) {}
   const resume =
-    !location.hash && (!query.has("chapter") || query.get("resume") === "1");
+    !returning &&
+    !location.hash &&
+    (!query.has("chapter") || query.get("resume") === "1");
   const root = document.documentElement;
   if (!location.hash && !query.has("chapter") && query.get("resume") === "1") {
     history.replaceState(

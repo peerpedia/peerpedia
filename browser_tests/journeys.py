@@ -15,7 +15,7 @@ from django.core import mail
 from django.db import connections
 from django.test import override_settings
 from django.urls import reverse
-from playwright.sync_api import Dialog, Request, expect, sync_playwright
+from playwright.sync_api import Dialog, Request, Route, expect, sync_playwright
 from accounts.models import User
 from django_otp.oath import totp
 from django_otp.plugins.otp_totp.models import TOTPDevice
@@ -275,9 +275,9 @@ class BrowserJourneys(StaticLiveServerTestCase):
                 self.live_server_url + paper.current.read_url + suffix
             )
             self.page.get_by_role("button", name="Close reference tools", exact=True).click()
-        expect(self.page.get_by_role("link", name="Propose a change", exact=True)).to_have_count(0)
+        expect(self.page.get_by_role("link", name="Revise with CLI", exact=True)).to_have_count(0)
         self.page.get_by_role("link", name="Abstract & reviews", exact=True).click()
-        self.page.get_by_role("link", name="Propose a change", exact=True).click()
+        self.page.get_by_role("link", name="Revise with CLI", exact=True).click()
         expect(self.page.locator('input[type="file"]')).to_have_count(0)
         expect(self.page.get_by_role("link", name="Open CLI guide", exact=True)).to_have_attribute(
             "href", "/help/cli/"
@@ -325,7 +325,7 @@ class BrowserJourneys(StaticLiveServerTestCase):
         self.page.get_by_role("button", name="Publish paper", exact=True).click()
         paper = self.database_call(lambda: Paper.objects.get(owner=new_user))
         self.assertEqual(self.database_call(lambda: paper.current.license_code), "CC-BY-NC-ND-4.0")
-        self.page.get_by_role("link", name="Propose a change", exact=True).click()
+        self.page.get_by_role("link", name="Upload revision", exact=True).click()
         self.upload(REVISED, proposal=True)
         expect(self.page.get_by_role("link", name="CC BY-NC-ND 4.0", exact=True)).to_be_visible()
         expect(self.page.get_by_label("Content license:", exact=True)).to_have_count(0)
@@ -398,7 +398,7 @@ class BrowserJourneys(StaticLiveServerTestCase):
         original_id = paper.current_id
         self.login("contributor")
         self.page.goto(self.live_server_url + paper.get_absolute_url())
-        self.page.get_by_role("link", name="Propose a change", exact=True).click()
+        self.page.get_by_role("link", name="Upload revision", exact=True).click()
         expect(self.page).to_have_url(self.live_server_url + reverse("propose", args=[paper.pk]))
         self.upload(REVISED, proposal=True)
         expect(self.page.get_by_role("region", name="Markdown source differences")).to_contain_text(
@@ -630,6 +630,70 @@ class BrowserJourneys(StaticLiveServerTestCase):
         expect(
             self.page.locator(".empty-inline").filter(has_text="No papers found")
         ).to_be_visible()
+
+    def test_find_in_paper_and_return(self: "BrowserJourneys") -> None:
+        source = "# A **literal** [test]\n\n" + "An unrelated paragraph.\n\n" * 60
+        paper = self.fixture_paper(source + "Another literal [test] here.")
+        page = self.page
+        page.goto(self.live_server_url + paper.current.read_url)
+        page.keyboard.press("/")
+        search = page.get_by_role("searchbox", name="Find in paper")
+        expect(search).to_be_focused()
+        search.fill("Literal [TEST]")
+        expect(page.locator("#find-count")).to_have_text("1 / 2")
+        search.press("Enter")
+        expect(page.locator("#find-count")).to_have_text("2 / 2")
+        self.assertGreater(page.evaluate("scrollY"), 500)
+        self.assertEqual(
+            page.evaluate("Array.from(CSS.highlights.get('find-active'))[0].toString()"),
+            "literal [test]",
+        )
+        search.press("Shift+Enter")
+        expect(page.locator("#find-count")).to_have_text("1 / 2")
+        search.fill("unmatched?")
+        expect(page.locator("#find-count")).to_have_text("No matches")
+        expect(page.get_by_role("button", name="Next match")).to_be_disabled()
+        search.press("Escape")
+        expect(search).to_be_hidden()
+        self.assertFalse(page.evaluate("CSS.highlights.has('find-active')"))
+        expect(page.locator("#paper-text strong")).to_have_text("literal")
+
+    def test_find_across_chapters_on_mobile(self: "BrowserJourneys") -> None:
+        from publishing.test_chapters import course
+
+        def book() -> Paper:
+            return publish(self.owner, course())
+
+        def abort_index(route: Route) -> None:
+            route.abort()
+
+        paper = self.database_call(book)
+        page = self.page
+        page.set_viewport_size({"width": 320, "height": 640})
+        url = self.live_server_url + paper.current.read_url
+        page.goto(self.live_server_url + "/")
+        page.locator(".paper-title").first.click()
+        page.get_by_role("link", name="Read paper", exact=True).click()
+        expect(page).to_have_url(url)
+        page.get_by_role("button", name="Find in paper").click()
+        search = page.get_by_role("searchbox", name="Find in paper")
+        search.fill("proof")
+        expect(page.locator("#find-count")).to_have_text("2 matches")
+        self.assert_no_page_overflow()
+        page.route("**/*find=1", abort_index)
+        page.get_by_role("button", name="Next match").click()
+        expect(page).to_have_url(url + "?chapter=proof")
+        expect(search).to_have_value("proof")
+        expect(page.locator("#find-count")).to_have_text("1 / 2")
+        page.get_by_role("button", name="Previous match").click()
+        expect(page.locator("#find-count")).to_have_text("2 / 2")
+        search.fill("topology")
+        expect(page.locator("#find-count")).to_have_text("1 match")
+        self.assert_no_page_overflow()
+        page.get_by_role("button", name="Back to where you were").click()
+        expect(page).to_have_url(url)
+        expect(page.locator(".chapter-heading")).to_contain_text("Chapter 1 of 2")
+        expect(search).to_be_hidden()
 
     def test_reader_contents_scroll_mobile_keyboard_and_icons(self: "BrowserJourneys") -> None:
         paragraph = "A paragraph long enough to give each section a real reading position.\n\n"

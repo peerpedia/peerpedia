@@ -1,10 +1,10 @@
-# Peerpedia 0.1.3
+# Peerpedia 0.2.0
 
 A small, public research-publishing application built with Django and PostgreSQL. Researchers write or upload Markdown, organize chapters, propose frozen changes, review papers, and preserve their publication history.
 
 [Website](https://peerpedia.dev) · [Usage guide](https://peerpedia.dev/help/) · [Source](https://github.com/peerpedia/peerpedia)
 
-[Download 0.1.3](https://github.com/peerpedia/peerpedia/releases/tag/v0.1.3) · [Install the CLI](../cli/README.md) · [Release notes](../CHANGELOG.md)
+[Download 0.2.0](https://github.com/peerpedia/peerpedia/releases/tag/v0.2.0) · [Install the CLI](../cli/README.md) · [Release notes](../CHANGELOG.md)
 
 The software uses the [MIT license](../LICENSE). Papers have their own author-selected licenses. Developer information is on the [About page](https://peerpedia.dev/about/).
 
@@ -422,7 +422,7 @@ Choose **Edit as guest** on a paper or **Edit** in the reader. The browser worke
 
 ### Uploads, revisions, and old drafts
 
-Choose **Upload paper** for a new Markdown file, or **Propose a change** on an existing paper. Check the preview and confirm. The corresponding author decides whether a revision becomes the accepted version. Each submission preserves the source and its hash.
+Choose **Upload paper** for a new Markdown file. On an existing paper, use **Edit online** or **Edit as guest** in the browser. For local files, choose **Upload revision** or, for chapters and shared bibliographies, **Revise with CLI**. The corresponding author decides whether to accept the proposal. Each submission preserves the source and its hash.
 
 Use the CLI to upload a multi-chapter working copy or append a snapshot to an open PR with its ID and expected head hash. Readers can follow comments on earlier snapshots in the same conversation.
 
@@ -765,6 +765,9 @@ as well as the exact bibliography hash and the existing canonical combined
 Markdown. This combined field supports search and older read-only integrations;
 chapter-aware clients verify every component. v1–v3 histories are unchanged.
 The chapter migration refuses a rollback once v4 snapshots exist.
+
+In the reader, **Find** or `/` searches the current snapshot across chapters.
+Use the arrows, Enter or Shift+Enter to jump between matches. **Back to where you were** restores the starting position. The browser loads the remaining compiled chapters on demand. Search terms stay in the browser.
 
 Signed-in readers can resume at their last chapter and position. Visitors keep
 their place in the same browser.

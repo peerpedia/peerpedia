@@ -86,11 +86,11 @@ details[open] > summary { margin-bottom:.5rem; }
 .rating-cell,.review-score,.rating-summary { color:var(--muted); font:400 .83rem/1.5 var(--sans); white-space:nowrap; }
 .paper-metadata { padding-bottom:1.4rem; }
 .paper-metadata h1 { margin:.6rem 0 .4rem; text-wrap:pretty; }
-.paper-actions { margin-top:1.25rem; }
+.paper-actions { margin-top:1.25rem; row-gap:.25rem; }
 .abstract,#reviews { border-top:1px solid var(--line); padding-block:1.4rem 0; }
 .abstract h2 { margin-bottom:.65rem; }
 .abstract p,.abstract-text { font:1.18rem/1.67 var(--serif); margin:0; }
-.paper-actions a:not(.button),.inline-links,.history-row a:not(.entry-title a),.review-action { font-size:.9rem; }
+.inline-links,.history-row a:not(.entry-title a),.review-action { font-size:.9rem; }
 .publication-details { margin:.8rem 0 0; }
 .preview-metadata h2 { font-family:var(--serif); font-weight:400; }
 .facts,.hash-info { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:.5rem 1rem; margin:1rem 0; font-size:.9rem; }
@@ -128,7 +128,8 @@ details[open] > summary { margin-bottom:.5rem; }
 .chapter-diffs,.settings-links { display:flex; gap:.4rem 1rem; flex-wrap:wrap; }
 .chapter-diffs [aria-current] { font-weight:650; }
 .settings-links { list-style:none; padding:0; flex-direction:column; align-items:start; }
-.auth-link,.auth-bottom,.auth-divider { margin:1rem 0; font-size:.875rem; }
+.auth-link,.auth-bottom,.auth-divider { margin:.25rem 0; font:.9rem/1.5 var(--sans); }
+:is(.auth-link,.auth-bottom,.actions,.inline-links,.settings-links) a:not(.button),.settings-group > a,.settings-group > p > a:only-child { display:inline-flex; align-items:center; gap:.3rem; min-height:44px; font: .9rem/1.5 var(--sans); }
 .auth-divider { text-align:center; color:var(--muted); }
 .security-panel svg { max-width:100%; height:auto; }
 .security-panel code { overflow-wrap:anywhere; }
@@ -143,6 +144,14 @@ details[open] > summary { margin-bottom:.5rem; }
   .history-row { flex-wrap:wrap; gap:.4rem; }
   .facts,.hash-info { grid-template-columns:minmax(0,1fr); gap:.25rem; }
   .facts dd,.hash-info dd { margin-bottom:.35rem; }
+}
+@media(max-width:23rem) {
+  .catalogue-heading { flex-wrap:wrap; }
+  .search-bar { flex-basis:100%; }
+}
+@media(max-width:30rem) {
+  .paper-actions { justify-content:space-between; column-gap:.5rem; }
+  .paper-actions .button { flex-basis:100%; }
 }
 .guest-fields { margin:1rem 0; padding:1rem; border:1px solid var(--line); min-width:0; }
 .guest-fields legend { padding:0 .45rem; font:600 .92rem var(--sans); }

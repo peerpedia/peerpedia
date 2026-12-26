@@ -15,9 +15,9 @@ from django.views.decorators.http import require_POST
 from .models import Notification, Paper, PullRequest
 
 LABELS = {
-    "decision": "A PR received a decision",
-    "proposal": "New PR activity",
-    "review": "A paper review was posted or updated",
+    "decision": "Proposal decision",
+    "proposal": "New proposal activity",
+    "review": "New or updated review",
     "pr_comment": "New comments",
 }
 

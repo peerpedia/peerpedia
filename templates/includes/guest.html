@@ -1,7 +1,7 @@
 {% if guest_form %}
   <fieldset class="guest-fields field">
     <legend>Contribute as a guest</legend>
-    <p class="help">Your contribution will be public under your guest name and a random identifier.{% if not editor %} <a href="{% url 'login' %}?next={{ submission.get_absolute_url|urlencode }}%23conversation">Sign in to use your account</a>.{% endif %}</p>
+    <p class="help">Posted publicly with your guest name and a random ID.{% if not editor %} <a href="{% url 'login' %}?next={{ submission.get_absolute_url|urlencode }}%23conversation">Sign in instead</a>{% endif %}</p>
     {% include "includes/form_field.html" with field=guest_form.guest_name %}
     {% include "includes/form_field.html" with field=guest_form.version %}
     <label class="consent-check">{{ guest_form.agree }}<span>I accept the <a href="{% url 'terms' %}" target="_blank" rel="noopener">submission and discussion agreement</a>, including preservation of public contributions.</span></label>

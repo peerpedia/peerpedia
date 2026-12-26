@@ -1,12 +1,12 @@
 {% extends "base.html" %}
 {% load static %}
 {% block head %}<script defer src="{% static 'subjects.js' %}"></script>{% endblock %}
-{% block title %}{% if paper %}Propose a change{% else %}Upload a paper{% endif %} · Peerpedia{% endblock %}
+{% block title %}{% include "includes/upload_title.html" %} · Peerpedia{% endblock %}
 {% block content %}
 <div class="form-layout">
   <header class="page-heading">
     <a class="breadcrumb" href="{% if paper %}{{ paper.get_absolute_url }}{% else %}{% url 'browse' %}{% endif %}">{% if paper %}← Paper details{% else %}← Papers{% endif %}</a>
-    <h1>{% if paper %}Propose a change{% else %}Upload a paper{% endif %}</h1>
+    <h1>{% include "includes/upload_title.html" %}</h1>
     {% if paper %}<p>{{ paper.current.title }}</p>{% endif %}
   </header>
   <div class="form-content">
@@ -17,7 +17,7 @@
         <a href="{{ paper.current.download_url }}">Download source files</a>
       </div>
     {% else %}
-      {% if paper %}<p>Start with the <a href="{{ paper.current.download_url }}">latest accepted Markdown</a> and upload your revised file.</p>{% endif %}
+      {% if paper %}<p><a href="{{ paper.current.download_url }}">Download accepted Markdown</a></p>{% endif %}
       <form method="post" enctype="multipart/form-data" class="upload-form">
         {% csrf_token %}
         {% if previous_token %}<input type="hidden" name="token" value="{{ previous_token }}">{% endif %}

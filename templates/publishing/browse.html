@@ -7,7 +7,7 @@
   <form method="get" role="search" class="search-bar">
     <div class="search-input">
       <label for="search" class="sr-only">Search papers</label>
-      <input id="search" name="q" type="search" value="{{ query }}" placeholder="Title, author, or keyword">
+      <input id="search" name="q" type="search" value="{{ query }}" placeholder="Title, author, keyword">
       <button class="button" type="submit">Search</button>
     </div>
     <details class="paper-filters"{% if subject or sort == 'rating' %} open{% endif %}>
@@ -19,7 +19,6 @@
 </header>
 {% if page.object_list %}
   <div class="list-heading">{{ page.paginator.count }} paper{{ page.paginator.count|pluralize }}{% if query %} matching “{{ query }}”{% endif %}</div>
-  {% if not user.is_authenticated %}<p class="help">Open a paper to suggest an edit or leave a comment as a guest.</p>{% endif %}
   <ol class="paper-list" aria-label="Research papers">{% for paper in page %}
     <li class="paper-row">
       <div class="record-meta">{% if paper.current.primary_category %}<span>{{ paper.current.primary_category }}</span>{% endif %}<time datetime="{{ paper.accepted_at|date:'Y-m-d' }}">{{ paper.accepted_at|date:'j M Y' }}</time>

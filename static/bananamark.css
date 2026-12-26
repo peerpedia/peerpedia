@@ -6,11 +6,4 @@
   --pp-bibliography-paragraph-gap: 0;
 }
 
-/* These website disclosures previously picked up BananaMark's unscoped rules. */
-:where(.author-preview,.guide-page) > details {
-  border: 1px solid var(--line);
-  border-radius: .5em;
-  padding: .5em 1em;
-  margin: 1em 0;
-}
 :where(.author-preview,.guide-page) > details > div > :last-child { margin-bottom: 0; }

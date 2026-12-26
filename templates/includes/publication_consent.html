@@ -7,7 +7,7 @@
     <a class="help" href="{% url 'licenses' %}" target="_blank" rel="noopener">Compare licenses</a>
   </div>
 {% endif %}
-<p>Under the <a href="{% url 'terms' %}" target="_blank" rel="noopener">submission agreement</a>, proposals are public and published versions are normally preserved after withdrawal.</p>
+{% if not guest_form %}<p class="help">{% if paper %}Proposals are public. {% endif %}Published versions are normally preserved after withdrawal. <a href="{% url 'terms' %}" target="_blank" rel="noopener">Submission agreement</a></p>{% endif %}
 <div class="field">
   <label class="consent-check" for="{{ consent_form.rights_confirmed.id_for_label }}">
     {{ consent_form.rights_confirmed }}

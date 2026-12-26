@@ -12,10 +12,10 @@
   <h1>{{ paper.current.title }}</h1>
   <a class="small-text" href="{% url 'help_writing' %}" target="_blank" rel="noopener">Writing guide ↗</a>
 </header>
-<p class="small-text">{% if not user.is_authenticated %}Editing as a guest. {% endif %}{% if paper.current.chapters %}Edit one chapter per proposal. {% endif %}Only the corresponding author can accept your changes.</p>
 {% if paper.current.chapters %}
 <details class="editor-chapters">
   <summary>{{ chapter.title }} · Change chapter</summary>
+  <p class="help">One chapter per proposal.</p>
   <ol>{% for item in paper.current.chapters %}<li><a href="?chapter={{ item.id }}"{% if item.id == chapter.id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>{% endfor %}</ol>
 </details>
 {% endif %}
@@ -33,10 +33,10 @@
       <div id="preview-body" class="markdown-body peerpedia-article" tabindex="0"></div>
     </section>
   </div>
-  <p class="help">Your draft stays in this tab until you choose <strong>Review changes</strong> to compile the full paper, including diagrams.</p>
+  <p class="help">Drafts aren’t autosaved. Diagrams render on review.</p>
   {% include "includes/form_field.html" with field=form.explanation %}
   <div class="actions"><button class="button" type="submit">Review changes</button>
-    <a href="{{ paper.current.get_absolute_url }}#conversation">Leave a comment instead</a></div>
+    <a href="{{ paper.current.get_absolute_url }}#conversation">Comment</a></div>
 </form>
 {{ preview|json_script:"preview-input" }}
 {% endblock %}

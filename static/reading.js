@@ -2,23 +2,23 @@
 (() => {
   document.body.classList.add("reader-interactive");
   const returnButton = document.getElementById("reading-return");
-  const rememberReturn = () => {
+  /** @returns {void} */
+  function rememberReturn() {
     try {
       sessionStorage.setItem(
         "peerpedia:reference-return",
         JSON.stringify({ url: location.href, position: scrollY }),
       );
     } catch (_) {}
-  };
+    if (returnButton) returnButton.hidden = false;
+  }
+  document.addEventListener("reader-jump", rememberReturn);
   /** @param {MouseEvent} event @returns {void} */
   function handleReferenceClick(event) {
     const reference = event.target.closest(
       'a[data-reference], a.bm-citation, .bm-bibliography a, #paper-text a[href^="?chapter="], #paper-text a[href^="#"]:not(.bm-heading-link)',
     );
-    if (reference) {
-      rememberReturn();
-      if (returnButton) returnButton.hidden = false;
-    }
+    if (reference) rememberReturn();
     const button = event.target.closest(".copy-reference");
     if (!button) return;
     const dialog = document.getElementById("reference-copy-dialog");
@@ -72,24 +72,28 @@
         "peerpedia:reference-return",
       );
     } catch (_) {}
-    returnButton.addEventListener("click", () => {
+    /** @returns {void} */
+    function returnToPosition() {
       try {
         const value = JSON.parse(
           sessionStorage.getItem("peerpedia:reference-return"),
         );
         const url = new URL(value.url);
         if (url.origin !== location.origin) return;
-        sessionStorage.setItem(
-          "peerpedia:return-position",
-          JSON.stringify(value),
-        );
         sessionStorage.removeItem("peerpedia:reference-return");
         if (url.href === location.href) {
           scrollTo(0, value.position);
           returnButton.hidden = true;
-        } else location.assign(url.href);
+          return;
+        }
+        sessionStorage.setItem(
+          "peerpedia:return-position",
+          JSON.stringify(value),
+        );
+        location.assign(url.href);
       } catch (_) {}
-    });
+    }
+    returnButton.addEventListener("click", returnToPosition);
     try {
       const value = JSON.parse(
         sessionStorage.getItem("peerpedia:return-position"),

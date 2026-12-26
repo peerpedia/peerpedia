@@ -1,5 +1,14 @@
 # Release notes
 
+## 0.2.0
+
+- Find words and phrases across chapters. Jump between highlighted matches and return to your reading position.
+- Guests can comment on papers and propose edits without an account. Guest posts are public, require agreement acceptance and have rate limits. Only the corresponding author can accept a proposal.
+- The online editor highlights Markdown and math, completes formulas and theorem blocks, and suggests references across chapters and the bibliography.
+- Live previews run in the browser and keep the last valid rendering while you type. Reviewing a proposal compiles the full paper with diagrams.
+- Paper pages distinguish online editing from uploading a revision. Sign-in, account and review screens use consistent controls and shorter prompts.
+- The CLI and Codex plugin share the new website version. Existing CLI commands and API paths are unchanged. The Obsidian plugin remains at 0.1.4.
+
 ## Obsidian 0.1.4
 
 - Reduce maintained plugin production source to 2996 lines, including declarations, CSS and the charged shared changes. Reuse Obsidian, BananaMark, CodeMirror and node-diff3 instead of parallel local implementations.

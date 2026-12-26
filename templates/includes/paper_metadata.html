@@ -5,7 +5,7 @@
   <div class="actions paper-actions"><a class="button" href="{{ paper.read_url }}{% if paper.current.chapters and user.is_authenticated %}?resume=1{% endif %}"{% if paper.current.chapters and not user.is_authenticated %} data-resume-paper="{{ paper.pk }}"{% endif %}>Read paper</a>
     <a href="{% url 'edit_paper' paper.pk %}">{% if user.is_authenticated %}Edit online{% else %}Edit as guest{% endif %}</a>
     <a href="{{ paper.current.get_absolute_url }}#conversation">Comment</a>
-    {% if user.is_authenticated %}<a href="{% url 'propose' paper.pk %}">Propose a change</a>{% endif %}</div>
+    {% if user.is_authenticated %}<a href="{% url 'propose' paper.pk %}">{% include "includes/upload_title.html" %}</a>{% endif %}</div>
 </header>
 <section class="abstract" aria-labelledby="abstract-title">
   <h2 id="abstract-title">Abstract</h2>

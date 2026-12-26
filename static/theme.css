@@ -36,6 +36,10 @@
   .site-header .header-inner { min-height:46px; }
   .site-header nav { gap:.8rem; }
 }
+@media(max-width:22rem) {
+  .site-header .wordmark small { display:none; }
+  .site-header .header-inner,.site-header nav { gap:.5rem; }
+}
 @media print { .site-header { display:none; } }
 
 .sr-only { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }

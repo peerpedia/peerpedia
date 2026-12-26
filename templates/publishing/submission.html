@@ -22,7 +22,7 @@
   {% endif %}
   <p><a href="{{ submission.read_url }}{% if submission.chapters and user.is_authenticated %}?resume=1{% endif %}"{% if submission.chapters and not user.is_authenticated %} data-resume-paper="{{ paper.pk }}"{% endif %}>Read this version</a></p>
   {% if stale %}
-    <p class="notice warning">A newer version has been accepted. To have these changes reviewed for acceptance, <a href="{% url 'propose' paper.pk %}">start a proposal from the latest version</a>.</p>
+    <p class="notice warning">A newer version has been accepted. <a href="{{ paper.get_absolute_url }}">Start from the latest version</a>.</p>
   {% elif pr and submission.pk != pr.head_id %}
     <p class="notice">The contributor updated this proposal. <a href="{{ pr.head.get_absolute_url }}">View the latest changes</a>.</p>
   {% endif %}

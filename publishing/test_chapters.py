@@ -116,6 +116,21 @@ class ChapterTests(TestCase):
             404,
         )
 
+    def test_find_uses_the_visible_snapshot_reading_copy(self: "ChapterTests") -> None:
+        from unittest.mock import patch
+
+        self.client.logout()
+        snapshot = self.paper.current
+        self.client.get(snapshot.read_url)
+        with patch("publishing.bananamark.request", side_effect=AssertionError):
+            response = self.client.get(snapshot.read_url, {"chapter": "intro", "find": "1"})
+        self.assertEqual(list(response.json()), ["proof"])
+        self.assertIn("Every example has a proof.", response.json()["proof"][1])
+        self.assertIn("no-store", response.headers["Cache-Control"])
+        self.paper.is_hidden = True
+        self.paper.save(update_fields=["is_hidden"])
+        self.assertEqual(self.client.get(snapshot.read_url, {"find": "1"}).status_code, 404)
+
     def test_position_is_private_and_legacy_completion_flag_is_ignored(
         self: "ChapterTests",
     ) -> None:
