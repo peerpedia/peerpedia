@@ -671,7 +671,10 @@ class BrowserJourneys(StaticLiveServerTestCase):
         page = self.page
         page.set_viewport_size({"width": 320, "height": 640})
         url = self.live_server_url + paper.current.read_url
-        page.goto(url + "?chapter=intro")
+        page.goto(self.live_server_url + "/")
+        page.locator(".paper-title").first.click()
+        page.get_by_role("link", name="Read paper", exact=True).click()
+        expect(page).to_have_url(url)
         page.get_by_role("button", name="Find in paper").click()
         search = page.get_by_role("searchbox", name="Find in paper")
         search.fill("proof")
@@ -688,7 +691,8 @@ class BrowserJourneys(StaticLiveServerTestCase):
         expect(page.locator("#find-count")).to_have_text("1 match")
         self.assert_no_page_overflow()
         page.get_by_role("button", name="Back to where you were").click()
-        expect(page).to_have_url(url + "?chapter=intro")
+        expect(page).to_have_url(url)
+        expect(page.locator(".chapter-heading")).to_contain_text("Chapter 1 of 2")
         expect(search).to_be_hidden()
 
     def test_reader_contents_scroll_mobile_keyboard_and_icons(self: "BrowserJourneys") -> None:

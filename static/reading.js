@@ -72,24 +72,28 @@
         "peerpedia:reference-return",
       );
     } catch (_) {}
-    returnButton.addEventListener("click", () => {
+    /** @returns {void} */
+    function returnToPosition() {
       try {
         const value = JSON.parse(
           sessionStorage.getItem("peerpedia:reference-return"),
         );
         const url = new URL(value.url);
         if (url.origin !== location.origin) return;
-        sessionStorage.setItem(
-          "peerpedia:return-position",
-          JSON.stringify(value),
-        );
         sessionStorage.removeItem("peerpedia:reference-return");
         if (url.href === location.href) {
           scrollTo(0, value.position);
           returnButton.hidden = true;
-        } else location.assign(url.href);
+          return;
+        }
+        sessionStorage.setItem(
+          "peerpedia:return-position",
+          JSON.stringify(value),
+        );
+        location.assign(url.href);
       } catch (_) {}
-    });
+    }
+    returnButton.addEventListener("click", returnToPosition);
     try {
       const value = JSON.parse(
         sessionStorage.getItem("peerpedia:return-position"),
