@@ -182,7 +182,8 @@ class BrowserJourneys(StaticLiveServerTestCase):
             for index in (1, 2):
                 guest.goto(url)
                 guest.get_by_role("link", name="Edit as guest").click()
-                source = guest.get_by_role("textbox", name="Markdown source")
+                source = guest.locator(".cm-editor").get_by_role("textbox", name="Markdown source")
+                expect(source.locator(".bm-hl-heading").first).to_be_visible()
                 source.click()
                 guest.keyboard.press("ControlOrMeta+a")
                 guest.keyboard.insert_text(REVISED + f"\nRevision {index}")
