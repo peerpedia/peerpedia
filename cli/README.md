@@ -1,4 +1,4 @@
-# Peerpedia CLI 0.2.0
+# Peerpedia CLI 0.2.1
 
 Read research notes, edit Markdown on your computer, and submit proposed changes
 to [Peerpedia](https://peerpedia.dev). Public reading needs no account.
@@ -17,10 +17,10 @@ peerpedia --version
 
 This installs the version available on [PyPI](https://pypi.org/project/peerpedia-cli/).
 
-To install CLI 0.2.0, download its wheel from the
-[GitHub release](https://github.com/peerpedia/peerpedia/releases/tag/v0.2.0)
+To install CLI 0.2.1, download its wheel from the
+[GitHub release](https://github.com/peerpedia/peerpedia/releases/tag/v0.2.1)
 and run `pipx install PATH_TO_DOWNLOADED_FILE` in a fresh environment.
-`peerpedia --version` should print `peerpedia 0.2.0`.
+`peerpedia --version` should print `peerpedia 0.2.1`.
 
 Without pipx, use a Python environment
 
@@ -71,8 +71,12 @@ peerpedia diff
 peerpedia push -m "Explain the missing step in the proof"
 ```
 
-The push opens a public PR for the corresponding author to review.
-It does not overwrite the accepted paper.
+For wiki edits, use `peerpedia push --confirm-rights` or push as a guest.
+
+```sh
+peerpedia push --guest --guest-name "Ada" --accept-agreement --confirm-rights
+peerpedia push --guest --confirm-rights
+```
 
 Read the [complete command-line guide](https://peerpedia.dev/help/cli/) for
 new papers, chapters, and updates to an existing PR.

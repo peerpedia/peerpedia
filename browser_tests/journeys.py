@@ -168,6 +168,46 @@ class BrowserJourneys(StaticLiveServerTestCase):
         })""")
         self.assertLessEqual(layout["width"], layout["viewport"] + 1, str(layout))
 
+    def test_wiki_guest_publishes_and_owner_restores(self: "BrowserJourneys") -> None:
+        paper = self.fixture_paper()
+        url = self.live_server_url + paper.get_absolute_url()
+        self.login()
+        owner = self.page
+        owner.goto(url)
+        owner.get_by_text("Publication details", exact=True).click()
+        owner.get_by_role("button", name="Enable wiki editing").click()
+        expect(owner.locator(".paper-actions")).to_contain_text("History")
+        guest = self.browser.new_page(viewport={"width": 375, "height": 812})
+        try:
+            for index in (1, 2):
+                guest.goto(url)
+                guest.get_by_role("link", name="Edit as guest").click()
+                source = guest.get_by_role("textbox", name="Markdown source")
+                source.click()
+                guest.keyboard.press("ControlOrMeta+a")
+                guest.keyboard.insert_text(REVISED + f"\nRevision {index}")
+                guest.get_by_role("button", name="Review changes").click()
+                if index == 1:
+                    guest.get_by_label("Guest name").fill("Aaron")
+                    guest.get_by_label("I accept the").check()
+                else:
+                    expect(guest.get_by_label("I accept the")).to_have_count(0)
+                guest.get_by_label("I have authority").check()
+                guest.get_by_role("button", name="Publish changes").click()
+                expect(guest.locator(".status").first).to_have_text("Accepted")
+            guest.goto(url)
+            expect(guest.locator(".byline").first).to_have_text("Aaron, Ada Example")
+            guest.get_by_role("link", name="History").click()
+            expect(guest.get_by_text("Restore", exact=True)).to_have_count(0)
+        finally:
+            guest.close()
+        owner.goto(url)
+        owner.get_by_role("link", name="History").click()
+        owner.get_by_text("Restore", exact=True).last.click()
+        owner.get_by_role("button", name="Restore this version").click()
+        expect(owner.locator(".history-row")).to_have_count(4)
+        expect(owner.locator(".history-row").first).to_contain_text("Restored")
+
     def test_guest_editor_and_comment(self: "BrowserJourneys") -> None:
         paper = self.fixture_paper()
         page = self.page

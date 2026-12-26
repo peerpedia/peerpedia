@@ -24,6 +24,7 @@ from .licensing import (
     PublicationConsentForm,
     VERSION,
     agreement_required,
+    acceptance,
     document_hash,
 )
 from .models import AgreementAcceptance, Paper, Submission
@@ -48,21 +49,37 @@ class GuestForm(AcceptanceForm):
         if not key or request.session.get("guest_name") != name:
             key = uuid4().hex
             request.session.update({"guest_key": key, "guest_name": name})
-        label = f"Guest · {name} · {key[:10]}" if name else f"Guest · {key[:10]}"
-        user, _ = User.objects.get_or_create(
-            email=f"{key}@guest.invalid",
-            username=label,
-            is_active=False,
-            defaults={"password": make_password(None)},
-        )
-        return user
+        return guest_identity(key, name)
 
     def actor(self: "GuestForm", request: HttpRequest, *, reviewer: User | None = None) -> User:
         user = reviewer or self._identity(request)
-        AgreementAcceptance.objects.get_or_create(
-            user=user, version=VERSION, document_hash=document_hash()
-        )
-        return user
+        return accept_guest(user)
+
+
+def guest_identity(key: str, name: str) -> User:
+    label = f"Guest · {name} · {key[:10]}" if name else f"Guest · {key[:10]}"
+    user, _ = User.objects.get_or_create(
+        email=f"{key}@guest.invalid",
+        username=label,
+        is_active=False,
+        defaults={"password": make_password(None)},
+    )
+    return user
+
+
+def accept_guest(user: User) -> User:
+    AgreementAcceptance.objects.get_or_create(
+        user=user, version=VERSION, document_hash=document_hash()
+    )
+    return user
+
+
+def returning_editor(request: HttpRequest, paper: Paper) -> User | None:
+    key = request.session.get("guest_key")
+    if not paper.wiki_enabled or request.user.is_authenticated or not key:
+        return None
+    guest = User.objects.filter(email=f"{key}@guest.invalid", is_active=False).first()
+    return guest if guest and acceptance(guest) else None
 
 
 class EditForm(forms.Form):
@@ -109,11 +126,21 @@ def revision(base: Submission, index: int, edit: dict[str, Any]) -> PreparedDocu
 @limited("guest-proposal", limit=6, seconds=3600)
 @transaction.atomic
 def submit_guest(
-    request: HttpRequest, paper: Paper, prepared: PreparedDocument, guest: GuestForm
+    request: HttpRequest,
+    paper: Paper,
+    prepared: PreparedDocument,
+    guest: GuestForm | None,
+    returning: User | None,
 ) -> HttpResponse:
-    actor = guest.actor(request)
+    actor = returning or guest.actor(request)
     proposal = _propose(
-        actor, paper.pk, paper.current_id, prepared, pull_request_id=None, expected_head=None
+        actor,
+        paper.pk,
+        paper.current_id,
+        prepared,
+        pull_request_id=None,
+        expected_head=None,
+        direct=paper.wiki_enabled,
     )
     return redirect(proposal.get_absolute_url())
 
@@ -141,9 +168,10 @@ def edit_paper(request: HttpRequest, paper_id: UUID) -> HttpResponse:
     post = request.method == "POST"
     action = request.POST.get("action")
     confirm = action == "confirm"
+    returning = returning_editor(request, paper)
     guest = (
         None
-        if request.user.is_authenticated
+        if request.user.is_authenticated or returning
         else GuestForm(
             request.POST if confirm else None,
             initial={"guest_name": request.session.get("guest_name", "")},
@@ -168,10 +196,23 @@ def edit_paper(request: HttpRequest, paper_id: UUID) -> HttpResponse:
                 },
                 status=400,
             )
+        if data.get("wiki") != str(paper.wiki_enabled_at) or data.get("returning") != (
+            returning.pk if returning else None
+        ):
+            return render(
+                request,
+                "error.html",
+                {"heading": "Editing mode changed", "detail": "Review your changes again."},
+                status=409,
+            )
     form = EditForm(data, initial={"base": base.pk, "markdown": original})
     status = 200
+    if paper.wiki_enabled:
+        form.fields["explanation"].required = False
+        form.fields["explanation"].widget.attrs["placeholder"] = "Edit summary (optional)"
     if post and form.is_valid():
         edit = form.cleaned_data
+        edit["explanation"] = edit["explanation"] or "Edited online"
         if edit["base"] != base.pk:
             form.add_error(
                 None,
@@ -182,16 +223,23 @@ def edit_paper(request: HttpRequest, paper_id: UUID) -> HttpResponse:
             form.add_error("markdown", "Make a change to the source before submitting.")
         elif action != "edit":
             if not confirm:
-                edit.update(id=str(uuid4()), base=str(base.pk))
+                edit.update(
+                    id=str(uuid4()),
+                    base=str(base.pk),
+                    wiki=str(paper.wiki_enabled_at),
+                    returning=returning.pk if returning else None,
+                )
                 token = signing.dumps(edit, salt=salt, compress=True)
             else:
                 edit["id"] = data["id"]
             try:
                 prepared = revision(base, index, edit)
                 if confirm and consent.is_valid() and (guest is None or guest.is_valid()):
-                    if guest is not None:
-                        return submit_guest(request, paper, prepared, guest)
-                    proposal = propose(request.user, paper.pk, base.pk, prepared)
+                    if not request.user.is_authenticated:
+                        return submit_guest(request, paper, prepared, guest, returning)
+                    proposal = propose(
+                        request.user, paper.pk, base.pk, prepared, direct=paper.wiki_enabled
+                    )
                     return redirect(proposal.get_absolute_url())
                 return render(
                     request,
@@ -203,6 +251,7 @@ def edit_paper(request: HttpRequest, paper_id: UUID) -> HttpResponse:
                         "token": token,
                         "consent_form": consent,
                         "guest_form": guest,
+                        "returning_guest": returning,
                         "subjects": base.subjects,
                         "diff": diff_lines(original, edit["markdown"]),
                         "body": mark_safe(prepared.result["pages"][index]["html"]),

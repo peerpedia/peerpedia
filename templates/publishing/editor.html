@@ -15,7 +15,7 @@
 {% if paper.current.chapters %}
 <details class="editor-chapters">
   <summary>{{ chapter.title }} · Change chapter</summary>
-  <p class="help">One chapter per proposal.</p>
+  <p class="help">One chapter per edit.</p>
   <ol>{% for item in paper.current.chapters %}<li><a href="?chapter={{ item.id }}"{% if item.id == chapter.id %} aria-current="page"{% endif %}>{{ item.title }}</a></li>{% endfor %}</ol>
 </details>
 {% endif %}

@@ -1,11 +1,12 @@
 <header class="paper-metadata">
   <p class="record-meta">{% if paper.current.primary_category %}<span>{{ paper.current.primary_category }}</span>{% endif %}<time datetime="{{ paper.accepted_at|date:'Y-m-d' }}">Updated {{ paper.accepted_at|date:'j M Y' }}</time></p>
   <h1>{{ paper.current.title }}</h1>
-  <p class="byline">{{ paper.current.authors.splitlines|join:", " }}</p>
+  {% include 'includes/byline.html' %}
   <div class="actions paper-actions"><a class="button" href="{{ paper.read_url }}{% if paper.current.chapters and user.is_authenticated %}?resume=1{% endif %}"{% if paper.current.chapters and not user.is_authenticated %} data-resume-paper="{{ paper.pk }}"{% endif %}>Read paper</a>
     <a href="{% url 'edit_paper' paper.pk %}">{% if user.is_authenticated %}Edit online{% else %}Edit as guest{% endif %}</a>
     <a href="{{ paper.current.get_absolute_url }}#conversation">Comment</a>
-    {% if user.is_authenticated %}<a href="{% url 'propose' paper.pk %}">{% include "includes/upload_title.html" %}</a>{% endif %}</div>
+    {% if paper.wiki_enabled %}<a href="?tab=history">History</a>{% endif %}
+    {% if user.is_authenticated and not paper.wiki_enabled %}<a href="{% url 'propose' paper.pk %}">{% include "includes/upload_title.html" %}</a>{% endif %}</div>
 </header>
 <section class="abstract" aria-labelledby="abstract-title">
   <h2 id="abstract-title">Abstract</h2>
@@ -15,11 +16,16 @@
       <summary>Publication details</summary>
       <dl class="facts">
         {% if paper.public_id %}<dt>Paper ID</dt><dd>{{ paper.public_id }}</dd>{% endif %}
-        <dt>Corresponding author</dt><dd>{{ paper.owner.username }}</dd>
         <dt>Subjects</dt><dd>{% include 'includes/subjects.html' with subjects=paper.current.subjects %}</dd>
         {% with rights=paper.current.licensing %}<dt>License</dt><dd><a rel="license" href="{{ rights.url }}">{{ rights.label }}</a>{% if rights.declaration %} · Declared by {{ rights.declaration.actor }} on {{ rights.declaration.declared_at }}{% endif %}</dd>{% endwith %}
       </dl>
-      <div class="inline-links"><a href="{{ paper.current.download_url }}">Download {% if paper.current.chapters or paper.current.bibliography %}source files{% else %}Markdown{% endif %}</a><a href="?tab=submissions">Proposed changes</a><a href="?tab=history">History</a></div>
+      <div class="inline-links">{% if user.is_authenticated and paper.wiki_enabled %}<a href="{% url 'propose' paper.pk %}">{% include "includes/upload_title.html" %}</a>{% endif %}<a href="{{ paper.current.download_url }}">Download {% if paper.current.chapters or paper.current.bibliography %}source files{% else %}Markdown{% endif %}</a><a href="?tab=submissions">Proposed changes</a>{% if not paper.wiki_enabled %}<a href="?tab=history">History</a>{% endif %}</div>
+      {% if user.pk == paper.owner_id %}
+        <form method="post" action="{% url 'wiki_mode' paper.pk %}">
+          {% csrf_token %}<input type="hidden" name="base" value="{{ paper.current_id }}">
+          <button class="button secondary" name="mode" value="{% if paper.wiki_enabled %}off{% else %}on{% endif %}">{% if paper.wiki_enabled %}Disable wiki editing{% else %}Enable wiki editing{% endif %}</button>
+        </form>
+      {% endif %}
     </details>
   </div>
 </section>

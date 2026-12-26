@@ -31,7 +31,7 @@
         {% endif %}
         {% for field in form.paper_details %}{% include "includes/form_field.html" %}{% endfor %}
         {% if paper %}</details>{% endif %}
-        <div class="actions"><button type="submit" class="button">Preview {% if paper %}proposal{% else %}paper{% endif %}</button></div>
+        <div class="actions"><button type="submit" class="button">Preview {% if paper.wiki_enabled %}changes{% elif paper %}proposal{% else %}paper{% endif %}</button></div>
       </form>
       {% if not paper %}<p class="help">For chapter files or a shared bibliography, <a href="{% url 'help_cli' %}">use the CLI</a>.</p>{% endif %}
     {% endif %}

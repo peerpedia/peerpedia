@@ -22,7 +22,7 @@ class UploadForm(forms.Form):
     authors = forms.CharField(
         max_length=2000,
         widget=forms.Textarea(attrs={"rows": 3}),
-        help_text="One name per line, in publication order.",
+        help_text="One name per line.",
     )
     abstract = forms.CharField(max_length=10000, widget=forms.Textarea(attrs={"rows": 5}))
     primary_category = forms.ChoiceField(

@@ -2,6 +2,6 @@
 {% block content %}
 <div class="form-layout"><h1>{{ heading }}</h1><p>{{ detail }}</p>
   {% if retry_upload %}
-    <a class="button" href="{% if paper %}{% url 'propose' paper.pk %}{% else %}{% url 'publish' %}{% endif %}">{% if paper %}Return to proposal{% else %}Return to upload{% endif %}</a>
+    <a class="button" href="{% if paper %}{% url 'propose' paper.pk %}{% else %}{% url 'publish' %}{% endif %}">{% if paper.wiki_enabled %}Return to revision{% elif paper %}Return to proposal{% else %}Return to upload{% endif %}</a>
   {% else %}<a href="{% url 'browse' %}">Browse papers</a>{% endif %}
 </div>{% endblock %}

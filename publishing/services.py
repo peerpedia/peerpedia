@@ -4,6 +4,7 @@ from accounts.models import User
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from .documents import PreparedDocument, prepare
+from .subjects import METADATA_FIELDS
 from .models import Decision, Paper, Submission, PullRequest, PullRequestCommit
 
 
@@ -31,6 +32,7 @@ def propose(
     *,
     pull_request_id: UUID | None = None,
     expected_head: UUID | None = None,
+    direct: bool = False,
 ) -> Submission:
     require_verified(user)
     from .licensing import require_agreement
@@ -52,6 +54,7 @@ def propose(
         prepared,
         pull_request_id=pull_request_id,
         expected_head=expected_head,
+        direct=direct,
     )
 
 
@@ -108,6 +111,7 @@ def _propose(
     *,
     pull_request_id: UUID | None,
     expected_head: UUID | None,
+    direct: bool = False,
 ) -> Submission:
     # Both verified contributors and consenting guests must use the reviewed base.
     if str(prepared.base_id) != str(base_id):
@@ -116,6 +120,10 @@ def _propose(
 
     agreement = require_agreement(user)
     paper = Paper.objects.select_for_update().get(pk=paper_id, is_hidden=False)
+    if direct and (not paper.wiki_enabled or pull_request_id):
+        raise ValidationError(
+            "Wiki editing is unavailable. Reload the paper.", code="wiki_disabled"
+        )
     license_code = paper_license(paper)
     data = dict(prepared.data)
     supplied = data.pop("license", license_code)
@@ -127,6 +135,13 @@ def _propose(
         raise ValidationError(
             "This paper has a newer accepted version. Download it and prepare a new submission; your upload has not been published."
         )
+    if direct and "restored_from" not in data:
+        current = paper.current
+        if data["authors"] != current.authors:
+            raise ValidationError("Keep the original author metadata.", code="invalid_document")
+        fields = (*METADATA_FIELDS, "markdown", "chapters", "bibliography")
+        if all(data.get(key, "") == getattr(current, key) for key in fields):
+            raise ValidationError("Make a change before publishing.", code="invalid_document")
     pr = None
     if pull_request_id:
         pr = (
@@ -153,6 +168,15 @@ def _propose(
     from .artifacts import store
 
     store(submission, prepared.result, prepared.renderer_version)
+    from .notifications import notify
+
+    if direct:
+        event = Decision.objects.create(submission=submission, actor=user, action="accepted")
+        paper.current = submission
+        paper.accepted_at = event.created_at
+        paper.save(update_fields=["current", "accepted_at"])
+        notify([paper.owner_id], user, paper, "wiki", submission=submission)
+        return submission
     if pr:
         number = pr.commits.count() + 1
         pr.head = submission
@@ -161,8 +185,6 @@ def _propose(
         pr = PullRequest.objects.create(paper=paper, contributor=user, head=submission)
         number = 1
     PullRequestCommit.objects.create(request=pr, submission=submission, number=number)
-    from .notifications import notify
-
     notify([paper.owner_id], user, paper, "proposal", pr=pr)
     return submission
 

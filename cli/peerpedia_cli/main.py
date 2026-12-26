@@ -116,9 +116,19 @@ class NoRedirect(HTTPRedirectHandler):
         return None
 
 
-def request(server, route, token=None, payload=None, key=None):
+def request(
+    server: str,
+    route: str,
+    token: str | None = None,
+    payload: dict[str, Any] | None = None,
+    key: str | None = None,
+    *,
+    guest_key: str | None = None,
+) -> dict[str, Any]:
     headers = {"Accept": "application/json", "User-Agent": f"peerpedia-cli/{__version__}"}
-    if token:
+    if guest_key:
+        headers["X-Peerpedia-Guest"] = guest_key
+    elif token:
         headers["Authorization"] = "Bearer " + token
     data = None
     if payload is not None:
@@ -573,14 +583,38 @@ def initialize(args):
     }
 
 
+def guest_consent(server: str, args: argparse.Namespace) -> dict[str, Any]:
+    config = credentials()
+    identity = config.setdefault("guests", {}).setdefault(server, {})
+    if args.accept_agreement:
+        version = request(server, "/api/v1/licenses/")["agreement_version"]
+        identity.update(version=version, key=identity.get("key") or uuid.uuid4().hex)
+    if not identity.get("version"):
+        raise ClientError(
+            "agreement_required", f"Review {server}/terms/ and use --accept-agreement."
+        )
+    if args.guest_name is not None:
+        identity["name"] = args.guest_name.strip()
+    save_credentials(config)
+    return {"version": identity["version"], "agree": True, "guest_name": identity.get("name", "")}
+
+
 def push(root: Path, state: dict[str, Any], args: argparse.Namespace) -> dict[str, Any]:
     pr_id = getattr(args, "pr", None)
     expected_head = getattr(args, "expected_head", None)
     ai_assisted = getattr(args, "ai_assisted", False)
-    if args.retry and (pr_id or expected_head or ai_assisted):
+    guest = getattr(args, "guest", False)
+    rights = getattr(args, "confirm_rights", False)
+    if not guest and (
+        getattr(args, "guest_name", None) is not None or getattr(args, "accept_agreement", False)
+    ):
+        raise ClientError("invalid_arguments", "Use --guest for guest options.")
+    if guest and not rights and not args.retry:
+        raise ClientError("rights_required", "Confirm publication rights with --confirm-rights.")
+    if args.retry and (pr_id or expected_head or ai_assisted or guest or rights):
         raise ClientError(
             "invalid_arguments",
-            "Retry reuses the saved request. Do not add PR or AI flags.",
+            "Retry reuses the saved request. Use push --retry alone.",
         )
     if bool(pr_id) != bool(expected_head):
         raise ClientError(
@@ -595,6 +629,10 @@ def push(root: Path, state: dict[str, Any], args: argparse.Namespace) -> dict[st
         if pending["server"] != state["server"]:
             raise ClientError("server_changed", "Restore the original server before retrying.")
     else:
+        if rights and (not state["paper_id"] or pr_id):
+            raise ClientError("wiki_required", "Choose an existing wiki paper.")
+        if rights and not args.message:
+            args.message = "Wiki edit"
         if not args.message or not args.message.strip():
             raise ClientError("message_required", "Describe the change using -m.")
         if pending:
@@ -630,6 +668,10 @@ def push(root: Path, state: dict[str, Any], args: argparse.Namespace) -> dict[st
             )
         if ai_assisted:
             pending["payload"]["ai_assisted"] = True
+        if rights:
+            pending["payload"]["rights_confirmed"] = True
+        if guest:
+            pending["payload"]["guest"] = guest_consent(state["server"], args)
         previous_path = root / ".peerpedia/last-push.json"
         if previous_path.exists():
             previous = read_json(previous_path)
@@ -643,12 +685,19 @@ def push(root: Path, state: dict[str, Any], args: argparse.Namespace) -> dict[st
         # Save the exact payload before sending: lost responses cannot turn a
         # retry into another publication, even if the user edits files meanwhile.
         write_json(pending_path, pending)
+    as_guest = "guest" in pending["payload"]
+    guest_key = (
+        credentials().get("guests", {}).get(state["server"], {}).get("key") if as_guest else None
+    )
+    if as_guest and not guest_key:
+        raise ClientError("missing_identity", "Restore the guest credentials before retrying.")
     try:
         record = verify(
             request(
                 state["server"],
-                "/api/v1/push/",
-                token=token_for(state["server"]),
+                "/api/v1/guest-push/" if as_guest else "/api/v1/push/",
+                token=None if as_guest else token_for(state["server"]),
+                guest_key=guest_key,
                 payload=pending["payload"],
                 key=pending["key"],
             )
@@ -656,6 +705,9 @@ def push(root: Path, state: dict[str, Any], args: argparse.Namespace) -> dict[st
     except ClientError as error:
         if error.code in {
             "stale_base",
+            "rights_required",
+            "wiki_disabled",
+            "wiki_required",
             "invalid_document",
             "invalid_request",
             "too_large",
@@ -696,7 +748,7 @@ def push(root: Path, state: dict[str, Any], args: argparse.Namespace) -> dict[st
     state["paper_id"] = record["manifest"]["paper_id"]
     state["last_submission"] = record["manifest"]["submission_id"]
     write_json(root / ".peerpedia/last-push.json", {"request": pending, "receipt": record})
-    if submitted["paper_id"] is None:
+    if submitted["paper_id"] is None or record["status"] == "accepted":
         save_base(root, state, record)
     else:
         write_json(root / ".peerpedia/state.json", state)
@@ -945,6 +997,20 @@ def main(argv: list[str] | None = None) -> None:
             else:
                 child.add_argument("target", help="PR UUID")
         if command == "push":
+            child.add_argument(
+                "--guest", action="store_true", help="Use a guest identity for a wiki edit"
+            )
+            child.add_argument("--guest-name", help="Optional public guest name")
+            child.add_argument(
+                "--accept-agreement",
+                action="store_true",
+                help="Accept the server's current submission agreement",
+            )
+            child.add_argument(
+                "--confirm-rights",
+                action="store_true",
+                help="Confirm rights to publish this wiki edit under the paper's license",
+            )
             child.add_argument("--pr", help="Append an immutable snapshot to your existing PR")
             child.add_argument("--expected-head", help="Full hash currently at the PR head")
             child.add_argument(

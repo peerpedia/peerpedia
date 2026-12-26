@@ -1,4 +1,4 @@
-"""Versioned JSON API. Write access uses bearer tokens, never session cookies."""
+"""Versioned JSON API. Writes never use session cookies."""
 
 from collections.abc import Callable
 from functools import wraps
@@ -13,6 +13,7 @@ from django.db import transaction
 from django.http import Http404, HttpRequest, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import path, reverse
+from django.utils.crypto import salted_hmac
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.debug import sensitive_variables
 from accounts.models import User
@@ -21,13 +22,15 @@ from accounts.tokens import authenticate_token
 from .forms import UploadForm
 from .models import (
     ApiPush,
+    Submission,
     SubmissionSource,
     PullRequest,
     Review,
     Comment,
 )
 from .subjects import TAXONOMY
-from .services import propose, publish
+from .services import _propose, propose, publish
+from .editor import GuestForm, accept_guest, guest_identity
 from .queries import public_papers, submission_queryset, search_papers
 from .licensing import require_agreement, acceptance, VERSION, LICENSES
 
@@ -114,10 +117,13 @@ def endpoint(
     return decorate
 
 
-def snapshot(submission):
+def snapshot(submission: Submission) -> dict[str, object]:
     pr = getattr(submission, "pr_commit", None)
     return {
         "paper_identifier": submission.paper.public_id,
+        "wiki_enabled": submission.paper.wiki_enabled,
+        "authors": submission.byline,
+        "corresponding_author": submission.paper.owner.username,
         "snapshot_identifier": submission.public_id,
         "paper_url": submission.paper.get_absolute_url(),
         "read_url": submission.read_url,
@@ -171,7 +177,7 @@ def licenses(request):
 
 
 @endpoint()
-def search(request):
+def search(request: HttpRequest) -> JsonResponse:
     query = request.GET.get("q", "").strip()
     subject = request.GET.get("subject", "")
     sort = request.GET.get("sort", "latest")
@@ -195,7 +201,8 @@ def search(request):
                     "paper_id": str(item.pk),
                     "paper_identifier": item.public_id,
                     "title": item.current.title,
-                    "authors": item.current.authors,
+                    "authors": "\n".join(item.byline),
+                    "wiki_enabled": item.wiki_enabled,
                     "abstract": item.current.abstract,
                     "primary_category": item.current.primary_category,
                     "secondary_categories": item.current.secondary_categories,
@@ -288,6 +295,19 @@ def push_retry(request, key, fingerprint):
 @endpoint(method="POST", authenticated=True)
 @limited("api_push", limit=40, seconds=3600)
 def push(request: HttpRequest) -> JsonResponse:
+    return receive_push(request, guest=False)
+
+
+@endpoint(method="POST")
+@limited("guest-wiki-push", limit=6, seconds=3600)
+def guest_push(request: HttpRequest) -> JsonResponse:
+    if request.headers.get("Authorization") or request.user.is_authenticated:
+        raise PermissionDenied
+    return receive_push(request, guest=True)
+
+
+@sensitive_variables("raw")
+def receive_push(request: HttpRequest, *, guest: bool) -> JsonResponse:
     if request.content_type != "application/json":
         raise APIError("invalid_content_type", "Send application/json.", 415)
     try:
@@ -297,6 +317,7 @@ def push(request: HttpRequest) -> JsonResponse:
         raise APIError("invalid_request", "Provide valid JSON and a UUID Idempotency-Key header.")
     fields = {"paper_id", "base_hash", "title", "authors", "abstract", "markdown", "explanation"}
     optional = {
+        "rights_confirmed",
         "primary_category",
         "secondary_categories",
         "pull_request_id",
@@ -307,6 +328,8 @@ def push(request: HttpRequest) -> JsonResponse:
         "chapters",
         "bibliography",
     }
+    if guest:
+        optional.add("guest")
     if (
         not isinstance(payload, dict)
         or not fields <= set(payload)
@@ -343,6 +366,31 @@ def push(request: HttpRequest) -> JsonResponse:
     if len(payload["markdown"].encode("utf-8")) > settings.MAX_MARKDOWN_BYTES:
         raise APIError("too_large", "Markdown must be 1 MB or smaller.", 413)
     initial = payload["paper_id"] is None
+    if type(payload.get("rights_confirmed", False)) is not bool:
+        raise APIError("invalid_request", "rights_confirmed must be true or false.")
+    direct = payload.get("rights_confirmed") is True
+    if (guest or direct) and (initial or pr_id):
+        raise APIError("wiki_required", "Choose an existing wiki paper.", 403)
+    if guest:
+        raw = request.headers.get("X-Peerpedia-Guest", "")
+        agreement = payload.get("guest")
+        if (
+            len(raw) != 32
+            or any(c not in "0123456789abcdef" for c in raw)
+            or not isinstance(agreement, dict)
+            or not isinstance(agreement.get("guest_name", ""), str)
+        ):
+            raise APIError("invalid_request", "Provide a guest identity and agreement.")
+        form_guest = GuestForm(agreement)
+        if agreement.get("agree") is not True or not form_guest.is_valid():
+            raise APIError(
+                "agreement_required", "Check the guest name and accept the current agreement.", 403
+            )
+        name = form_guest.cleaned_data["guest_name"]
+        guest_id = salted_hmac("wiki-guest", raw + name, algorithm="sha256").hexdigest()[:32]
+        existing = User.objects.filter(email=f"{guest_id}@guest.invalid", is_active=False).first()
+        if existing:
+            request.user = existing
     if initial:
         if pr_id is not None:
             raise APIError("invalid_request", "Only revisions can update PRs.")
@@ -364,14 +412,22 @@ def push(request: HttpRequest) -> JsonResponse:
     fingerprint = hashlib.sha256(
         json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode()
     ).hexdigest()
-    retry = push_retry(request, key, fingerprint)
-    if retry is not None:
-        return retry
+    if request.user.is_authenticated:
+        retry = push_retry(request, key, fingerprint)
+        if retry is not None:
+            return retry
     # Preserve exact receipts for pushes completed before discussion links were retired.
     if payload.get("discussion_ids", []) != []:
         raise APIError("invalid_request", "This server no longer accepts discussion links.")
-    require_agreement(request.user)
+    if not guest:
+        require_agreement(request.user)
     item = get_object_or_404(public_papers(), pk=payload["paper_id"]) if not initial else None
+    if item and (direct or guest) and not item.wiki_enabled:
+        raise APIError("wiki_disabled", "Wiki editing is off for this paper.", 403)
+    if item and item.wiki_enabled and not direct and not pr_id:
+        raise APIError(
+            "rights_required", "Confirm rights to publish a wiki edit with --confirm-rights.", 403
+        )
     if item and item.current.hash != payload["base_hash"]:
         raise APIError(
             "stale_base",
@@ -422,23 +478,35 @@ def push(request: HttpRequest) -> JsonResponse:
 
     prepared = prepare(data, None if initial else item.current)
     with transaction.atomic():
+        if guest:
+            request.user = accept_guest(guest_identity(guest_id, name))
         # Serialize only retry checks and writes, across all tokens for this account.
         User.objects.select_for_update(no_key=True).get(pk=request.user.pk)
         retry = push_retry(request, key, fingerprint)
         if retry is not None:
             return retry
-        record = (
-            publish(request.user, prepared).current
-            if initial
-            else propose(
+        if initial:
+            record = publish(request.user, prepared).current
+        elif guest:
+            record = _propose(
+                request.user,
+                item.pk,
+                item.current_id,
+                prepared,
+                pull_request_id=None,
+                expected_head=None,
+                direct=True,
+            )
+        else:
+            record = propose(
                 request.user,
                 item.pk,
                 item.current_id,
                 prepared,
                 pull_request_id=pr.pk if pr else None,
                 expected_head=expected_id,
+                direct=direct,
             )
-        )
         SubmissionSource.objects.create(
             submission=record, ai_assisted=payload.get("ai_assisted", False)
         )
@@ -535,4 +603,5 @@ urlpatterns = [
     path("submissions/<uuid:submission_id>/", submission),
     path("submissions/<paper_code:public_id>/", submission),
     path("push/", push),
+    path("guest-push/", guest_push),
 ]

@@ -82,7 +82,8 @@ details[open] > summary { margin-bottom:.5rem; }
 .paper-title:hover,.entry-title a:hover { color:var(--accent); text-decoration:underline; }
 .paper-record,.history-row > div { min-width:0; }
 .record-meta { gap:.8rem; font:400 .82rem/1.5 var(--sans); font-variant-numeric:tabular-nums; margin-bottom:0; }
-.byline { font-size:.95rem; margin:0; }
+.byline { font-size:.95rem; margin:0; overflow-wrap:anywhere; }
+.publication-details form { margin-top:.75rem; }
 .rating-cell,.review-score,.rating-summary { color:var(--muted); font:400 .83rem/1.5 var(--sans); white-space:nowrap; }
 .paper-metadata { padding-bottom:1.4rem; }
 .paper-metadata h1 { margin:.6rem 0 .4rem; text-wrap:pretty; }

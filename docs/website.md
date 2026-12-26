@@ -1,10 +1,10 @@
-# Peerpedia 0.2.0
+# Peerpedia 0.2.1
 
 A small, public research-publishing application built with Django and PostgreSQL. Researchers write or upload Markdown, organize chapters, propose frozen changes, review papers, and preserve their publication history.
 
 [Website](https://peerpedia.dev) · [Usage guide](https://peerpedia.dev/help/) · [Source](https://github.com/peerpedia/peerpedia)
 
-[Download 0.2.0](https://github.com/peerpedia/peerpedia/releases/tag/v0.2.0) · [Install the CLI](../cli/README.md) · [Release notes](../CHANGELOG.md)
+[Download 0.2.1](https://github.com/peerpedia/peerpedia/releases/tag/v0.2.1) · [Install the CLI](../cli/README.md) · [Release notes](../CHANGELOG.md)
 
 The software uses the [MIT license](../LICENSE). Papers have their own author-selected licenses. Developer information is on the [About page](https://peerpedia.dev/about/).
 
@@ -20,7 +20,7 @@ See the [plugin introduction](../README.md) for official installation, offline w
 - Username or email sign-in, email verification, password changes, and emailed password-reset links.
 - Upload Markdown to preview and publish a paper or propose a revision. The CLI supports AI-assisted submissions, chapter files, and shared bibliographies.
 - SHA-256 submission hashes, independent verification manifests, permanent source snapshots, and database triggers preventing updates/deletions of historical records.
-- Whole-submission acceptance by the corresponding author only. Stale proposals require a new submission.
+- Corresponding-author review by default. Optional wiki editing with version restore.
 - Public accepted/rejected/withdrawn history, Markdown and metadata diffs, arbitrary accepted-version comparisons, and separate contribution credit.
 - One editable star rating with a written review per account or guest session per paper. Reviews sort by original posting time.
 - Public conversations about proposed revisions.
@@ -182,7 +182,7 @@ The taxonomy is pinned from [arXiv](https://arxiv.org/category_taxonomy) in `pub
 
 Separate author names with `\n` inside the authors string. `paper.md` preserves UTF-8 bytes and original line endings. Existing directories are never overwritten by init/clone. `.peerpedia/` stores the verified base, server, paper ID, and local receipts; it is automatically ignored by Git. Keep this directory when moving a working copy. It contains document snapshots but never login tokens.
 
-An initial push publishes a new paper immediately, matching the website's initial-publication behavior. Later pushes create **public, frozen proposals**, including when the corresponding author submits them. Review and accept proposals on the website. Push prints the submission URL and full hash. There is no CLI acceptance command or automatic acceptance.
+An initial push publishes a new paper immediately, matching the website's initial-publication behavior. Later pushes create public proposals by default. Wiki edits use `peerpedia push --confirm-rights`. For guest pushes, see the [CLI examples](../cli/README.md).
 
 ### Updating and resolving conflicts
 
@@ -231,9 +231,10 @@ For an AI runner, inject `PEERPEDIA_TOKEN` through its secret-management mechani
 | `GET /api/v1/me/` | Bearer token | Username, scopes, expiry |
 | `GET /api/v1/papers/<uuid>/` | Public | Current accepted snapshot and metadata |
 | `GET /api/v1/submissions/<uuid>/` | Public | Frozen snapshot and decision status |
-| `POST /api/v1/push/` | Bearer token | Publish a new paper or propose a change |
+| `POST /api/v1/push/` | Bearer token | Publish a new paper, propose a change or publish a wiki edit |
+| `POST /api/v1/guest-push/` | `X-Peerpedia-Guest` | Publish a wiki edit |
 
-Push requires `Content-Type: application/json`, `Authorization: Bearer TOKEN`, and a UUID `Idempotency-Key`. The JSON fields are `paper_id`, `base_hash`, `title`, `authors`, `abstract`, `markdown`, `explanation`, `primary_category` (code), and `secondary_categories` (list of codes). If an older client omits subject fields on a proposal, the server inherits them from the accepted base. New papers and revisions of unclassified papers must supply a valid primary subject. For new papers, set paper_id/base_hash to null; for proposals, supply the paper UUID and complete current submission hash. Normal browser cookies cannot authenticate this endpoint. Markdown restrictions and metadata validation are shared with website uploads. Responses contain the frozen `manifest`, `hash`, `markdown`, `status`, and submission `url`. Clients verify the manifest and source hashes before recording success.
+The bearer-token endpoint requires `Content-Type: application/json`, `Authorization: Bearer TOKEN`, and a UUID `Idempotency-Key`. The JSON fields are `paper_id`, `base_hash`, `title`, `authors`, `abstract`, `markdown`, `explanation`, `primary_category` (code), and `secondary_categories` (list of codes). If an older client omits subject fields on a proposal, the server inherits them from the accepted base. New papers and revisions of unclassified papers must supply a valid primary subject. For new papers, set paper_id/base_hash to null; for proposals, supply the paper UUID and complete current submission hash. Normal browser cookies cannot authenticate this endpoint. Markdown restrictions and metadata validation are shared with website uploads. Responses contain the frozen `manifest`, `hash`, `markdown`, `status`, and submission `url`. Clients verify the manifest and source hashes before recording success.
 
 Creation returns 201, an identical retry returns 200, and a stale base or changed payload reusing the same key returns 409. Other errors include 400 invalid input, 401 invalid/expired/revoked credentials, 403 insufficient scope, 404 missing/hidden content, 413 oversized input, and 429 rate limiting with Retry-After. Error responses use `{ "error": { "code": "...", "message": "...", "details": null } }`. API pushes are limited to 40 attempts per account per hour. Duplicate request IDs are scoped to the account and work across replacement tokens with sufficient permissions.
 
@@ -416,15 +417,15 @@ For actual disaster recovery, stop writes and restore the chosen backup into a *
 
 ### Editing, commenting and reviewing as a guest
 
-Choose **Edit as guest** on a paper or **Edit** in the reader. The browser worker previews Markdown and math locally. **Review changes** compiles the full paper with diagrams. Each proposal edits one file and preserves the other chapters, metadata, bibliography and license. The author decides whether to accept it.
+Choose **Edit as guest** on a paper or **Edit** in the reader. The browser worker previews Markdown and math locally. **Review changes** compiles the full paper with diagrams. Each edit changes one file and preserves the other chapters, metadata, bibliography and license.
 
 **Comment** opens the conversation for that version. **Rate and review as guest** adds a one-to-five-star rating and written review to the whole paper. The same browser session can update the review under its original guest identity. Changing the name on a later comment does not create a second rating.
 
-Guests accept the current agreement on each public submission. The browser session remembers an optional guest name and a random identifier. Per IP address, the hourly limits are 12 guest comment attempts, 6 guest review attempts, 6 guest proposal submissions and 40 editor form requests. Uploads, author decisions and API writes still require a verified account.
+Guests accept the current agreement once per wiki editing session and confirm rights on each edit. The browser session remembers an optional guest name and a random identifier. Per IP address, the hourly limits are 12 guest comment attempts, 6 guest review attempts, 6 browser submissions, 6 guest CLI pushes and 40 editor form requests.
 
 ### Uploads, revisions, and old drafts
 
-Choose **Upload paper** for a new Markdown file. On an existing paper, use **Edit online** or **Edit as guest** in the browser. For local files, choose **Upload revision** or, for chapters and shared bibliographies, **Revise with CLI**. The corresponding author decides whether to accept the proposal. Each submission preserves the source and its hash.
+Choose **Upload paper** for a new Markdown file. On an existing paper, use **Edit online** or **Edit as guest** in the browser. For local files, choose **Upload revision** or, for chapters and shared bibliographies, **Revise with CLI**. Each submission preserves the source and its hash.
 
 Use the CLI to upload a multi-chapter working copy or append a snapshot to an open PR with its ID and expected head hash. Readers can follow comments on earlier snapshots in the same conversation.
 
@@ -626,7 +627,7 @@ Authors choose one of six licenses, without a default: CC BY 4.0, CC BY-SA 4.0,
 CC BY-NC-SA 4.0, CC BY-NC-ND 4.0, CC0 1.0, or Peerpedia non-exclusive license 1.0.
 Every choice includes a separate limited permission for public on-platform PRs.
 Revisions inherit the paper's fixed license. The corresponding author controls
-acceptance; accepting a contribution does not transfer copyright.
+wiki editing. Accepting a contribution does not transfer copyright.
 
 The account holder must accept the versioned submission/discussion agreement at
 `/agreements/` on the website. A bearer token cannot accept it. Missing agreement

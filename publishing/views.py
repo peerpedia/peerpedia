@@ -92,7 +92,9 @@ def paper_detail(
     )
     tab = request.GET.get("tab")
     page = request.GET.get("page")
-    context: dict[str, Any] = {"paper": paper}
+    from .wiki import can_restore
+
+    context: dict[str, Any] = {"paper": paper, "can_restore": can_restore(request, paper)}
     if tab == "submissions":
         proposals = paper.submissions.filter(base__isnull=False, head_of__isnull=False)
         context["submission_page"] = Paginator(proposals, 25).get_page(page)
@@ -104,7 +106,7 @@ def paper_detail(
         )
         context["history_page"] = Paginator(history, 25).get_page(page)
         context["contributions"] = (
-            history.filter(base__isnull=False)
+            history.filter(base__isnull=False, restored_from__isnull=True)
             .values("contributor_name")
             .annotate(total=Count("pk"))
             .order_by("contributor_name")
@@ -222,13 +224,15 @@ def reader(request: HttpRequest, submission: Submission) -> HttpResponse:
     index = chapters.index(page)
     reader_url = submission.read_url
     body, contents = refs.render(selected)
+    authors = ", ".join(submission.byline)
     response = render(
         request,
         "publishing/reader.html",
         {
             "submission": submission,
+            "authors": authors,
             "citation_config": {
-                "text": f"{submission.authors.replace(chr(10), ', ')}. {submission.title}. Peerpedia, snapshot {submission.public_id}.",
+                "text": f"{authors}. {submission.title}. Peerpedia, snapshot {submission.public_id}.",
                 "url": request.build_absolute_uri(submission.read_url),
                 "paper_url": request.build_absolute_uri(submission.paper.get_absolute_url()),
             },
@@ -391,6 +395,12 @@ def upload(request: HttpRequest, paper_id: uuid.UUID | None = None) -> HttpRespo
         initial=initial,
         initial_publication=paper is None,
     )
+    if paper and paper.wiki_enabled:
+        form.initial["authors"] = paper.current.authors
+        form.fields["authors"].disabled = True
+        form.fields["explanation"].required = False
+        form.fields["explanation"].help_text = ""
+        form.fields["authors"].help_text = ""
     if reviewing and form.is_valid():
         base_id = form.cleaned_data.get("base")
         if paper and base_id != paper.current_id:
@@ -404,6 +414,8 @@ def upload(request: HttpRequest, paper_id: uuid.UUID | None = None) -> HttpRespo
             form.add_error("file", "Upload one Markdown file. Use the CLI for multiple files.")
         else:
             data = {**form.submission_data(), "id": str(uuid.uuid4())}
+            if paper and paper.wiki_enabled and not form.cleaned_data.get("explanation"):
+                data["explanation"] = "Uploaded revision"
             try:
                 prepared = prepare(data, paper.current if paper else None)
             except ValidationError as error:
@@ -413,6 +425,7 @@ def upload(request: HttpRequest, paper_id: uuid.UUID | None = None) -> HttpRespo
                     "user": request.user.pk,
                     "paper": str(paper.pk) if paper else None,
                     "base": str(base_id) if paper else None,
+                    "wiki": str(paper.wiki_enabled_at) if paper else None,
                     "data": data,
                     "filename": form.cleaned_data["file"].name,
                 }
@@ -463,6 +476,8 @@ def confirm_upload(
         return redirect(existing.get_absolute_url() if paper else existing.paper.get_absolute_url())
     consent = PublicationConsentForm(request.POST, paper=paper)
     try:
+        if paper and payload.get("wiki") != str(paper.wiki_enabled_at):
+            raise ValidationError("Editing mode changed. Preview the revision again.")
         if paper and str(paper.current_id) != payload["base"]:
             raise ValidationError(
                 "This paper has a newer accepted version. Download it before submitting your changes."
@@ -471,8 +486,13 @@ def confirm_upload(
             prepared = prepare(data, paper.current if paper else None)
             return upload_preview(request, paper, prepared, token, consent, status=400)
         if paper:
-            submission = propose(request.user, paper.pk, payload["base"], data)
-            messages.success(request, "Proposal submitted for review.")
+            submission = propose(
+                request.user, paper.pk, payload["base"], data, direct=paper.wiki_enabled
+            )
+            messages.success(
+                request,
+                "Changes published." if paper.wiki_enabled else "Proposal submitted for review.",
+            )
             return redirect(submission.get_absolute_url())
         new_paper = publish(request.user, {**data, "license": consent.code()})
     except ValidationError as error:
@@ -634,6 +654,7 @@ def post_comment(request: HttpRequest, submission_id: uuid.UUID) -> HttpResponse
             submission.paper,
             "pr_comment",
             pr=pr,
+            submission=submission if submission.base_id and not pr else None,
         )
         return redirect(submission.get_absolute_url() + "#conversation")
     return render(

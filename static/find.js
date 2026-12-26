@@ -39,7 +39,7 @@
       if (
         !el ||
         el.closest(
-          "button,script,style,svg,[hidden],.katex-mathml,.bm-heading-link,.chapter-heading,.chapter-footer,.license-notice",
+          "button,script,style,svg,[hidden],.katex-mathml,.bm-heading-link,.reader-authors,.chapter-heading,.chapter-footer,.license-notice",
         )
       )
         continue;

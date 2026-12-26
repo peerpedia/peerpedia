@@ -1,16 +1,16 @@
 {% extends "base.html" %}
 {% load static %}
-{% block title %}Preview {% if paper %}proposal{% else %}paper{% endif %} · Peerpedia{% endblock %}
+{% block title %}Preview {% if paper.wiki_enabled %}changes{% elif paper %}proposal{% else %}paper{% endif %} · Peerpedia{% endblock %}
 {% block head %}{% include "includes/math.html" %}{% endblock %}
 {% block content %}
 <div class="author-preview">
   <header class="page-heading">
-    <h1>Preview {% if paper %}proposal{% else %}paper{% endif %}</h1>
+    <h1>Preview {% if paper.wiki_enabled %}changes{% elif paper %}proposal{% else %}paper{% endif %}</h1>
     <p class="muted">Private preview · Available for one hour</p>
   </header>
   <section class="preview-metadata">
     <h2>{{ data.title }}</h2>
-    <p class="author-list">{{ data.authors|linebreaksbr }}</p>
+    {% if paper.wiki_enabled or editor %}{% include 'includes/byline.html' %}{% else %}<p class="author-list">{{ data.authors|linebreaksbr }}</p>{% endif %}
     <h3>Abstract</h3>
     <p class="abstract-text">{{ data.abstract|linebreaksbr }}</p>
     {% include "includes/subjects.html" %}
@@ -25,14 +25,15 @@
   </details>
   <section class="publish-confirm">
     <h2>License and permissions</h2>
-    <p>{% if paper %}Only the corresponding author can accept your proposal.{% else %}Publishing makes this version public. Future corrections appear as new versions.{% endif %}</p>
+    {% if not paper.wiki_enabled %}<p>{% if paper %}Only the corresponding author can accept your proposal.{% else %}Publishing makes this version public. Future corrections appear as new versions.{% endif %}</p>{% endif %}
     <form method="post">
       {% csrf_token %}
       <input type="hidden" name="token" value="{{ token }}">
+      {% if returning_guest %}<p class="help">Posting as {{ returning_guest.username }}</p>{% endif %}
       {% include "includes/guest.html" %}
       {% include "includes/publication_consent.html" %}
       <div class="actions">
-        <button type="submit" name="action" value="confirm" class="button">{% if paper %}Submit proposal{% else %}Publish paper{% endif %}</button>
+        <button type="submit" name="action" value="confirm" class="button">{% if paper.wiki_enabled %}Publish changes{% elif paper %}Submit proposal{% else %}Publish paper{% endif %}</button>
         <button type="submit" name="action" value="edit" formnovalidate class="button secondary">{% if editor %}Back to editor{% else %}Edit upload{% endif %}</button>
       </div>
     </form>
