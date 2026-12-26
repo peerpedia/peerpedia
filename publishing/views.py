@@ -64,6 +64,26 @@ def paper_permalink(request, public_id):
     return paper_detail(request, public_id=public_id)
 
 
+def review_identity(request: HttpRequest, paper: Paper) -> tuple[Review | None, GuestForm | None]:
+    if request.user.is_authenticated:
+        return paper.reviews.filter(user=request.user).first(), None
+
+    # Only the server session can identify a previous guest review. Names are public.
+    review_id = request.session.get(f"guest_review:{paper.pk}")
+    own = (
+        paper.reviews.select_related("user").filter(pk=review_id, user__is_active=False).first()
+        if review_id
+        else None
+    )
+    guest = GuestForm(
+        request.POST if request.method == "POST" else None,
+        initial={"guest_name": request.session.get("guest_name", "")},
+    )
+    if own:
+        del guest.fields["guest_name"]
+    return own, guest
+
+
 def paper_detail(
     request: HttpRequest, paper_id: uuid.UUID | None = None, public_id: str | None = None
 ) -> HttpResponse:
@@ -92,15 +112,12 @@ def paper_detail(
     else:
         tab = "reviews"
         reviews = paper.reviews.filter(is_hidden=False).select_related("user")
-        own = (
-            paper.reviews.filter(user=request.user).first()
-            if request.user.is_authenticated
-            else None
-        )
+        own, guest = review_identity(request, paper)
         context.update(
             stats=reviews.aggregate(average=Avg("score"), count=Count("pk")),
             review_page=Paginator(reviews, 20).get_page(page),
             own_review=own,
+            guest_form=guest,
             review_form=ReviewForm(initial={"score": own.score, "text": own.text} if own else None),
         )
     return render(request, "publishing/paper.html", {**context, "tab": tab})
@@ -551,14 +568,11 @@ def decision(request, submission_id):
     return redirect(submission.get_absolute_url())
 
 
-@verified_required
-@require_POST
-@limited("review", limit=30, seconds=3600)
-@agreement_required
-def review(request, paper_id):
+@transaction.atomic
+def post_review(request: HttpRequest, paper_id: uuid.UUID) -> HttpResponse:
     paper = get_object_or_404(public_papers(), pk=paper_id)
     form = ReviewForm(request.POST)
-    existing = Review.objects.filter(paper=paper, user=request.user).first()
+    existing, guest = review_identity(request, paper)
     if existing and existing.is_hidden:
         return render(
             request,
@@ -569,16 +583,38 @@ def review(request, paper_id):
             },
             status=403,
         )
-    if form.is_valid():
-        Review.objects.update_or_create(paper=paper, user=request.user, defaults=form.cleaned_data)
+    if form.is_valid() and (guest is None or guest.is_valid()):
+        actor = (
+            guest.actor(request, reviewer=existing.user if existing else None)
+            if guest
+            else request.user
+        )
+        saved, _ = Review.objects.update_or_create(
+            paper=paper, user=actor, defaults=form.cleaned_data
+        )
+        if guest and not existing:
+            request.session[f"guest_review:{paper.pk}"] = saved.pk
         from .notifications import notify
 
-        notify([paper.owner_id], request.user, paper, "review")
+        notify([paper.owner_id], actor, paper, "review")
         messages.success(request, "Your review has been saved.")
         return redirect(paper.get_absolute_url() + "#reviews")
     return render(
-        request, "publishing/review_form.html", {"form": form, "paper": paper}, status=400
+        request,
+        "publishing/review_form.html",
+        {"review_form": form, "paper": paper, "guest_form": guest, "own_review": existing},
+        status=400,
     )
+
+
+member_review = verified_required(limited("review", 30, 3600)(agreement_required(post_review)))
+guest_review = limited("guest-review", 6, 3600)(post_review)
+
+
+@require_POST
+def review(request: HttpRequest, paper_id: uuid.UUID) -> HttpResponse:
+    handler = member_review if request.user.is_authenticated else guest_review
+    return handler(request, paper_id=paper_id)
 
 
 @transaction.atomic
