@@ -20,12 +20,12 @@
     <details class="diff-details" open><summary>Changes to the paper</summary>{% include "includes/diff.html" %}</details>
   {% endif %}
   <details class="render-preview disclosure" {% if not paper or editor %}open{% endif %}>
-    <summary>Rendered document</summary>
+    <summary>{% if editor and paper.current.chapters %}Rendered chapter{% else %}Rendered document{% endif %}</summary>
     <div class="markdown-body peerpedia-article">{{ body }}</div>
   </details>
   <section class="publish-confirm">
     <h2>License and permissions</h2>
-    <p>{% if paper %}Your proposal will be public. The corresponding author can accept it as the next version.{% else %}Publishing makes this version public. Future corrections appear as new versions.{% endif %}</p>
+    <p>{% if paper %}Only the corresponding author can accept your proposal.{% else %}Publishing makes this version public. Future corrections appear as new versions.{% endif %}</p>
     <form method="post">
       {% csrf_token %}
       <input type="hidden" name="token" value="{{ token }}">

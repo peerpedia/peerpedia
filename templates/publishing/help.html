@@ -19,9 +19,10 @@
   <h2>Find and read a paper</h2>
   <p>On <a href="{% url 'browse' %}">Papers</a>, search by title, author, or keyword. Select a title to see the abstract and whole-paper reviews. Choose <strong>Read paper</strong> for the accepted text. Reading is public.</p>
   <p id="subjects">Open <strong>Filters</strong> to choose an arXiv subject or sort by rating. Choose <strong>Search</strong> to apply your choices.</p>
+  <p>Choose <strong>Find</strong> (the magnifying glass) or press <kbd>/</kbd> to search the whole paper. The arrows, <kbd>Enter</kbd> and <kbd>Shift + Enter</kbd> move between matches across chapters. <strong>Back to where you were</strong> returns to your starting point.</p>
   <h3 id="mobile-contents">Read chapters on a phone</h3>
   <p>The contents start closed. In the top bar, tap <strong>Contents</strong> to see the chapters and the headings in the current chapter. Scroll inside the list to reach later entries. Tap <strong>Close contents</strong> at the top to return to the same spot, or tap an entry to jump there and close the list.</p>
-  <p>Choose <strong>Abstract</strong> in the reading toolbar to return to the paper’s overview. Choose <strong>Peerpedia Home</strong> to return directly to the list of papers.</p>
+  <p>Use the back arrow to return to the abstract and reviews, or select <strong>Peerpedia</strong> for the paper list.</p>
   <p>Use Previous chapter and Next chapter to move through a paper. Peerpedia remembers your reading position in your account when signed in, or in this browser when signed out.</p>
 </section>
 <section id="publish">
@@ -45,8 +46,8 @@
   <p>Check the live preview as you type. Describe the change, then select <strong>Review changes</strong> to compile the paper with diagrams and check the diff. Confirm your rights and choose <strong>Submit proposal</strong>. Only the corresponding author can accept it.</p>
   <p>To ask a question, choose <strong>Comment</strong>. Guest comments and proposals are public. Accept the agreement and optionally enter a name. A random suffix distinguishes guests with the same name.</p>
   <h3>Upload a revision from your account</h3>
-  <p>Download the accepted Markdown from <strong>Publication details</strong> and edit it locally. Choose <strong>Propose a change</strong>, upload the revised file, and describe what you changed. Choose <strong>Preview proposal</strong> to inspect the changes, then <strong>Submit proposal</strong>. The accepted text changes only when the corresponding author accepts the proposal.</p>
-  <p>For a multi-chapter paper, clone the paper with the <a href="{% url 'help_cli' %}#propose">CLI</a>. If the paper changes before submission, apply your changes to the latest accepted version. To add another snapshot to your pending proposal, follow <a href="{% url 'help_cli' %}#update-pr">Update a PR</a>.</p>
+  <p>Choose <strong>Upload revision</strong> to download the accepted Markdown and upload your edited file. Describe the changes, preview the proposal, then choose <strong>Submit proposal</strong>.</p>
+  <p>For papers with chapters or a shared bibliography, choose <strong>Revise with CLI</strong>. The command-line guide covers <a href="{% url 'help_cli' %}#propose">submitting the files together</a> and <a href="{% url 'help_cli' %}#update-pr">updating a pending proposal</a>.</p>
 </section>
 <section id="review">
   <h2>Review a paper</h2>

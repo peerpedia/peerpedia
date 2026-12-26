@@ -7,7 +7,7 @@
   <form method="get" role="search" class="search-bar">
     <div class="search-input">
       <label for="search" class="sr-only">Search papers</label>
-      <input id="search" name="q" type="search" value="{{ query }}" placeholder="Title, author, or keyword">
+      <input id="search" name="q" type="search" value="{{ query }}" placeholder="Title, author, keyword">
       <button class="button" type="submit">Search</button>
     </div>
     <details class="paper-filters"{% if subject or sort == 'rating' %} open{% endif %}>

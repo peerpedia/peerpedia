@@ -8,6 +8,6 @@
     {% csrf_token %}{{ redirect_field }}{% include 'includes/form.html' %}
     <button class="button full">Create account</button>
   </form>
-  <p class="auth-bottom">Already registered? <a href="{% url 'login' %}{% if redirect_field_value %}?next={{ redirect_field_value|urlencode:'' }}{% endif %}">Sign in</a></p>
+  <p class="auth-bottom"><a href="{% url 'login' %}{% if redirect_field_value %}?next={{ redirect_field_value|urlencode:'' }}{% endif %}">Sign in</a></p>
 </div>
 {% endblock %}

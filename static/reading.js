@@ -2,23 +2,23 @@
 (() => {
   document.body.classList.add("reader-interactive");
   const returnButton = document.getElementById("reading-return");
-  const rememberReturn = () => {
+  /** @returns {void} */
+  function rememberReturn() {
     try {
       sessionStorage.setItem(
         "peerpedia:reference-return",
         JSON.stringify({ url: location.href, position: scrollY }),
       );
     } catch (_) {}
-  };
+    if (returnButton) returnButton.hidden = false;
+  }
+  document.addEventListener("reader-jump", rememberReturn);
   /** @param {MouseEvent} event @returns {void} */
   function handleReferenceClick(event) {
     const reference = event.target.closest(
       'a[data-reference], a.bm-citation, .bm-bibliography a, #paper-text a[href^="?chapter="], #paper-text a[href^="#"]:not(.bm-heading-link)',
     );
-    if (reference) {
-      rememberReturn();
-      if (returnButton) returnButton.hidden = false;
-    }
+    if (reference) rememberReturn();
     const button = event.target.closest(".copy-reference");
     if (!button) return;
     const dialog = document.getElementById("reference-copy-dialog");

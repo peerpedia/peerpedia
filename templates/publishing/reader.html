@@ -13,6 +13,7 @@
   <script src="{% static 'resume.js' %}"></script>{% endif %}
   <script defer src="{% static 'reader.js' %}"></script>
   <script defer src="{% static 'reading.js' %}"></script>
+  <script defer src="{% static 'find.js' %}"></script>
   {% if desktop %}
     <link rel="stylesheet" href="{% static 'desktop.css' %}">
     <script defer src="{% static 'desktop.js' %}"></script>
@@ -24,10 +25,11 @@
   <header class="reader-toolbar">
     <a href="{{ submission.paper.get_absolute_url }}" class="reader-back" aria-label="Abstract &amp; reviews"><span aria-hidden="true">←</span> <span>Abstract<span class="back-reviews"> &amp; reviews</span></span></a>
     <div class="reader-tools">
+      <button type="button" id="find-toggle" aria-label="Find in paper" aria-expanded="false" aria-controls="paper-find" title="Find in paper (/)" hidden>{% include "includes/ui_icon.html" with name="search" %}<span>Find</span></button>
       {% if submission.pk == submission.paper.current_id %}
-        <a href="{% url 'edit_paper' submission.paper_id %}{% if chapters %}?chapter={{ chapter.id }}{% endif %}">Edit</a>
+        <a href="{% url 'edit_paper' submission.paper_id %}{% if chapters %}?chapter={{ chapter.id }}{% endif %}" aria-label="Edit" title="Edit">{% include "includes/ui_icon.html" with name="edit" %}<span>Edit</span></a>
       {% endif %}
-      <a href="{{ submission.get_absolute_url }}#conversation">Comment</a>
+      <a href="{{ submission.get_absolute_url }}#conversation" aria-label="Comment" title="Comment">{% include "includes/ui_icon.html" with name="chat" %}<span>Comment</span></a>
       {% if chapters or contents %}
         <details class="reader-contents" name="reader-menu">
           <summary><span class="contents-open-label">Contents</span><span class="contents-close-label">Close contents</span></summary>
@@ -68,7 +70,14 @@
           <time datetime="{{ submission.created_at|date:'c' }}">Submitted {{ submission.created_at|date:'j M Y, H:i' }} UTC</time>
         </div>
       </details>
-      <button type="button" class="copy-reference reader-cite" data-reference-url="{{ submission.read_url }}" data-reference="" aria-label="Copy reference to {{ submission.title }}" title="Copy citation or link">{% include "includes/ui_icon.html" with name="link" %} Cite</button>
+      <button type="button" class="copy-reference reader-cite" data-reference-url="{{ submission.read_url }}" data-reference="" aria-label="Copy reference to {{ submission.title }}" title="Copy citation or link">{% include "includes/ui_icon.html" with name="link" %}<span>Cite</span></button>
+    </div>
+    <div id="paper-find" role="search" hidden>
+      <input type="search" aria-label="Find in paper" placeholder="Find in paper" autocomplete="off" maxlength="160" spellcheck="false">
+      <output id="find-count" aria-live="polite"></output>
+      <button type="button" aria-label="Previous match" title="Previous match (Shift + Enter)" disabled>{% include "includes/ui_icon.html" with name="up" %}</button>
+      <button type="button" aria-label="Next match" title="Next match (Enter)" disabled>{% include "includes/ui_icon.html" with name="down" %}</button>
+      <button type="button" aria-label="Close search" title="Close search (Esc)">{% include "includes/ui_icon.html" with name="close" %}</button>
     </div>
     <button type="button" id="reading-return" hidden>Back to where you were</button>
   </header>

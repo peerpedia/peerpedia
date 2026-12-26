@@ -23,11 +23,11 @@
       </div>
       <form method="post" action="{% url 'inbox_open' item.pk %}">{% csrf_token %}
         <input type="hidden" name="revision" value="{{ item.revision }}">
-        <button class="button secondary small">{% if item.pull_request_id %}View PR{% else %}View paper{% endif %}</button>
+        <button class="button secondary small">{% if item.pull_request_id %}View proposal{% elif item.kind == "pr_comment" %}View comments{% else %}View reviews{% endif %}</button>
       </form>
     </article>
   {% empty %}
-    <p class="empty-inline">{% if only_unread %}No unread activity. <a href="{% url 'inbox' %}">View all activity</a>{% else %}Reviews, proposed changes and decisions on your papers and contributions will appear here.{% endif %}</p>
+    <p class="empty-inline">{% if only_unread %}No unread activity. <a href="{% url 'inbox' %}">View all activity</a>{% else %}No activity yet.{% endif %}</p>
   {% endfor %}
   {% if page.has_other_pages %}
     <nav class="pagination" aria-label="Inbox pages">
