@@ -15,7 +15,7 @@ from django.core import mail
 from django.db import connections
 from django.test import override_settings
 from django.urls import reverse
-from playwright.sync_api import Request, expect, sync_playwright
+from playwright.sync_api import Dialog, Request, expect, sync_playwright
 from accounts.models import User
 from django_otp.oath import totp
 from django_otp.plugins.otp_totp.models import TOTPDevice
@@ -173,11 +173,14 @@ class BrowserJourneys(StaticLiveServerTestCase):
         page = self.page
         page.goto(self.live_server_url + paper.get_absolute_url())
         page.get_by_role("link", name="Edit as guest").click()
-        source = page.get_by_label("Markdown source")
-        expect(source).to_have_value(SOURCE)
+        source = page.get_by_role("textbox", name="Markdown source")
+        expect(source.locator(".bm-hl-heading").last).to_contain_text("Browser paper")
+        expect(source.locator(".bm-hl-math-mark").first).to_be_visible()
         self.assert_math()
         with page.expect_request("**/edit/") as review:
-            source.fill(REVISED)
+            source.click()
+            page.keyboard.press("ControlOrMeta+a")
+            page.keyboard.insert_text(REVISED)
             expect(page.locator("#preview-body")).to_contain_text("Corrected proof")
             page.set_viewport_size({"width": 375, "height": 812})
             self.assert_no_page_overflow()
@@ -186,7 +189,8 @@ class BrowserJourneys(StaticLiveServerTestCase):
         self.assertEqual(review.value.method, "POST")
         expect(page.locator(".diff-line.addition").last).to_contain_text("Corrected proof")
         page.get_by_role("button", name="Back to editor").click()
-        expect(source).to_have_value(REVISED)
+        expect(source).to_contain_text("Corrected proof.")
+        expect(page.locator("#id_markdown")).to_have_value(REVISED)
         page.get_by_role("button", name="Review changes").click()
         page.get_by_label("Guest name").fill("Visitor")
         page.get_by_label("I accept the").check()
@@ -202,6 +206,56 @@ class BrowserJourneys(StaticLiveServerTestCase):
         page.get_by_role("button", name="Post comment").click()
         expect(page.locator("#conversation .review")).to_contain_text("Why does this step work?")
         self.assert_no_page_overflow()
+
+    def test_editor_completes_math_and_book_references(self: "BrowserJourneys") -> None:
+        from functools import partial
+        from publishing.test_chapters import course
+
+        paper = self.database_call(partial(publish, self.owner, course()))
+        self.login("contributor")
+        page = self.page
+        page.goto(self.live_server_url + paper.get_absolute_url())
+        page.get_by_role("link", name="Edit online").click()
+        expect(page.locator("#preview-status")).to_have_text("Live")
+        source = page.get_by_role("textbox", name="Markdown source")
+        source.click()
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.insert_text("$x$")
+        page.keyboard.press("ArrowLeft")
+        page.keyboard.type(r"\fra")
+        options = page.locator(".cm-tooltip-autocomplete")
+        options.get_by_text(r"\frac", exact=True).first.click()
+        expect(source).to_contain_text(r"\frac{}{}")
+        page.keyboard.type("1")
+        expect(source).to_contain_text(r"\frac{1}{}")
+        command = source.locator(".bm-hl-command").first
+        color = (
+            "/** @param {Element} node @returns {string} */ node => getComputedStyle(node).color"
+        )
+        self.assertNotEqual(command.evaluate(color), source.evaluate(color))
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.type("@eq:")
+        options.get_by_text("eq:one", exact=True).click()
+        expect(source).to_contain_text("@eq:one")
+        page.keyboard.type(" @we")
+        options.get_by_text("wen", exact=True).click()
+        expect(source).to_contain_text("@eq:one @wen")
+
+        page.set_viewport_size({"width": 375, "height": 812})
+        page.keyboard.press("ControlOrMeta+a")
+        page.keyboard.type(":::theo")
+        options.get_by_text("::: theorem", exact=True).click()
+        expect(source.locator(".bm-hl-environment-name")).to_have_text("theorem")
+        expect(source.locator(".cm-line").last).to_have_text(":::")
+        self.assert_no_page_overflow()
+
+        def accept(dialog: Dialog) -> None:
+            dialog.accept()
+
+        page.once("dialog", accept)
+        page.get_by_role("button", name="Reset changes").click()
+        expect(source).to_contain_text("A unique passage about topology")
+        expect(page.locator("#preview-status")).to_have_text("Live")
 
     def test_chapter_citations_and_source_handoff(self: "BrowserJourneys") -> None:
         from publishing.test_chapters import course
