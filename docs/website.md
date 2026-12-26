@@ -37,6 +37,7 @@ Use Python 3.12–3.14 and Node 22 or newer. Python 3.13 is used by the producti
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.lock
 npm ci --prefix packages/peerpedia-theme
+npm ci --ignore-scripts --prefix packages/bananamark-diagrams
 npm ci --prefix packages/peerpedia-renderer
 npm run prepare:browser --prefix packages/peerpedia-renderer
 npm ci --prefix editor
@@ -412,6 +413,12 @@ For actual disaster recovery, stop writes and restore the chosen backup into a *
 - No Git hosting, nested discussion, profile pages, or automated AI generation.
 - Self-hosted installations require verified domain and SMTP configuration, an administrator account, system security updates, and off-server backups.
 
+
+### Editing and commenting as a guest
+
+Choose **Edit as guest** on a paper or **Edit** in the reader. The browser worker previews Markdown and math locally. **Review changes** compiles the full paper with diagrams. Each proposal edits one file and preserves the other chapters, metadata, bibliography and license. The author decides whether to accept it.
+
+**Comment** opens the conversation for that version. Guests accept the current agreement on each public submission. The browser session remembers an optional guest name and a random identifier. Per IP address, the hourly limits are 12 guest comment attempts, 6 guest proposal submissions and 40 editor form requests. Uploads, ratings, author decisions and API writes still require a verified account.
 
 ### Uploads, revisions, and old drafts
 

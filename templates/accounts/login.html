@@ -10,6 +10,7 @@
     <button class="button full">Sign in</button>
   </form>
   <p class="auth-link"><a href="{% url 'password_reset' %}{% if next %}?next={{ next|urlencode:'' }}{% endif %}">Forgot your password?</a></p>
+  <p class="auth-link"><a href="{% url 'browse' %}">Continue as guest</a> to suggest edits or comment on papers.</p>
   <p class="auth-bottom">New to Peerpedia? <a href="{% url 'signup' %}{% if next %}?next={{ next|urlencode:'' }}{% endif %}">Create an account</a></p>
 </div>
 {% endblock %}

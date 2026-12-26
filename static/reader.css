@@ -51,11 +51,11 @@
 .reader [hidden] { display: none !important; }
 @media (max-width: 40rem) {
   .reader-toolbar { font-size: .8125rem; }
-  .reader-tools { gap: .55rem; }
+  .reader-tools { gap: .55rem; flex-wrap: wrap; }
   .back-reviews { display: none; }
   .reader-outline { max-height: min(14rem,25dvh); }
 }
-@media (max-width: 22rem) {
+@media (max-width: 27rem) {
   .reader-toolbar { column-gap: 0; }
   .reader-back { min-width: 44px; }
   .reader-back > span:last-child { display: none; }

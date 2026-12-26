@@ -24,6 +24,10 @@
   <header class="reader-toolbar">
     <a href="{{ submission.paper.get_absolute_url }}" class="reader-back" aria-label="Abstract &amp; reviews"><span aria-hidden="true">←</span> <span>Abstract<span class="back-reviews"> &amp; reviews</span></span></a>
     <div class="reader-tools">
+      {% if submission.pk == submission.paper.current_id %}
+        <a href="{% url 'edit_paper' submission.paper_id %}{% if chapters %}?chapter={{ chapter.id }}{% endif %}">Edit</a>
+      {% endif %}
+      <a href="{{ submission.get_absolute_url }}#conversation">Comment</a>
       {% if chapters or contents %}
         <details class="reader-contents" name="reader-menu">
           <summary><span class="contents-open-label">Contents</span><span class="contents-close-label">Close contents</span></summary>

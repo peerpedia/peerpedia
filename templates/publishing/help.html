@@ -40,6 +40,10 @@
 </section>
 <section id="contribute">
   <h2>Suggest an improvement</h2>
+  <p>Open a paper and choose <strong>Edit as guest</strong> or, if signed in, <strong>Edit online</strong>. For a book, choose a chapter or select <strong>Edit</strong> while reading it. Each proposal can change one chapter. Leave the tab open to keep your draft.</p>
+  <p>Check the live preview as you type. Describe the change, then select <strong>Review changes</strong> to compile the paper with diagrams and check the diff. Confirm your rights and choose <strong>Submit proposal</strong>. Only the corresponding author can accept it.</p>
+  <p>To ask a question, choose <strong>Comment</strong>. Guest comments and proposals are public. Accept the agreement and optionally enter a name. A random suffix distinguishes guests with the same name.</p>
+  <h3>Upload a revision from your account</h3>
   <p>Download the accepted Markdown from <strong>Publication details</strong> and edit it locally. Choose <strong>Propose a change</strong>, upload the revised file, and describe what you changed. Choose <strong>Preview proposal</strong> to inspect the changes, then <strong>Submit proposal</strong>. The accepted text changes only when the corresponding author accepts the proposal.</p>
   <p>For a multi-chapter paper, clone the paper with the <a href="{% url 'help_cli' %}#propose">CLI</a>. If the paper changes before submission, apply your changes to the latest accepted version. To add another snapshot to your pending proposal, follow <a href="{% url 'help_cli' %}#update-pr">Update a PR</a>.</p>
 </section>
@@ -62,7 +66,7 @@
 </section>
 <section id="account">
   <h2>Your account</h2>
-  <p>Create an account with a username and password.{% if google_login_enabled %} You can also choose <strong>Continue with Google</strong>.{% endif %} Your username is public and your email address is private. Verify your email and accept the <a href="{% url 'agreements' %}">submission and discussion agreement</a> before contributing.</p>
+  <p>Create an account with a username and password.{% if google_login_enabled %} You can also choose <strong>Continue with Google</strong>.{% endif %} Your username is public and your email address is private. Verify your email and accept the <a href="{% url 'agreements' %}">submission and discussion agreement</a> before contributing from your account.</p>
   {% if google_login_enabled %}<p>If you already have an account with the same email as your Google account, sign in with your password first. Open <strong>Account</strong> to connect Google.</p>{% endif %}
   <p>To submit local files with an AI assistant, open <strong>Account → Access tokens</strong> and follow <a href="{% url 'help_cli' %}#login">Connect your account</a>.</p>
   <p>If a verification email does not arrive, check your spam folder and <a href="{% url 'verification_needed' %}">request another</a>. Verification links expire after 24 hours. Use <a href="{% url 'password_reset' %}">Forgot password?</a> to recover access.</p>
