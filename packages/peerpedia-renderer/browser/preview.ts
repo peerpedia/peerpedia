@@ -24,7 +24,22 @@ self.onmessage = async ({
   book.pages[book.index].markdown = source;
   try {
     const result = await render(book);
-    self.postMessage({ revision, html: result.pages[book.index].html });
+    // The editor already recognizes local labels, even in incomplete drafts.
+    const page = result.pages[book.index];
+    const labels = [];
+    for (const target of result.targets) {
+      if (
+        target.explicit &&
+        (target.chapter !== page.id || target.kind === "citation")
+      ) {
+        labels.push({
+          name: target.label,
+          text: target.text,
+          page: target.chapter,
+        });
+      }
+    }
+    self.postMessage({ revision, html: page.html, labels });
   } catch (error) {
     self.postMessage({
       revision,
