@@ -168,6 +168,19 @@ class BrowserJourneys(StaticLiveServerTestCase):
         })""")
         self.assertLessEqual(layout["width"], layout["viewport"] + 1, str(layout))
 
+    def test_writing_space_on_desktop_and_phone(self: "BrowserJourneys") -> None:
+        paper = self.fixture_paper()
+        for path in (reverse("publish"), reverse("edit_paper", args=[paper.pk])):
+            self.page.goto(self.live_server_url + path)
+            editor = self.page.locator(".cm-editor")
+            expect(editor).to_be_visible()
+            for width, height in ((1440, 900), (375, 812)):
+                self.page.set_viewport_size({"width": width, "height": height})
+                box = editor.bounding_box()
+                self.assertGreaterEqual(box["height"], height * 0.6)
+                self.assertGreaterEqual(box["width"], width * (0.5 if width > 760 else 0.9))
+                self.assert_no_page_overflow()
+
     def test_guest_writes_imports_publishes_and_reopens_management(self: "BrowserJourneys") -> None:
         page = self.page
         page.set_viewport_size({"width": 375, "height": 812})
