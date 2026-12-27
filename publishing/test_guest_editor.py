@@ -121,7 +121,7 @@ class GuestEditorTests(TestCase):
         self.assertContains(
             self.client.get(self.base.get_absolute_url()), "&lt;b&gt;Question&lt;/b&gt;"
         )
-        self.assertEqual(self.client.post(reverse("publish")).status_code, 302)
+        self.assertContains(self.client.post(reverse("publish")), "Corresponding author")
         with patch("accounts.security.consume_limit", return_value=False):
             self.assertEqual(self.client.post(self.comment, data).status_code, 429)
             self.assertEqual(self.client.post(self.edit, self.changes).status_code, 429)

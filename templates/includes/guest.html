@@ -1,11 +1,11 @@
 {% if guest_form %}
   <fieldset class="guest-fields field">
-    <legend{% if review_form %} class="sr-only"{% endif %}>Contribute as a guest</legend>
-    <p class="help">
+    <legend{% if review_form or guest_publication %} class="sr-only"{% endif %}>Contribute as a guest</legend>
+    {% if not guest_publication %}<p class="help">
       {% if own_review %}Posted publicly as {{ own_review.user.username }}.{% else %}Posted publicly with your guest name and a random ID.{% endif %}
       {% if review_form and not own_review %}<a href="{% url 'login' %}?next={{ paper.get_absolute_url|urlencode }}%3Fcompose%3D1%23reviews">Sign in instead</a>
       {% elif submission and not editor %}<a href="{% url 'login' %}?next={{ submission.get_absolute_url|urlencode }}%23conversation">Sign in instead</a>{% endif %}
-    </p>
+    </p>{% endif %}
     {% if guest_form.guest_name %}{% include "includes/form_field.html" with field=guest_form.guest_name %}{% endif %}
     {% include "includes/form_field.html" with field=guest_form.version %}
     <label class="consent-check">{{ guest_form.agree }}<span>I accept the <a href="{% url 'terms' %}" target="_blank" rel="noopener">submission and discussion agreement</a>, including preservation of public contributions.</span></label>

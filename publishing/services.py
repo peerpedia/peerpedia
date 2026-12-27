@@ -59,8 +59,13 @@ def propose(
 
 
 @transaction.atomic
-def _publish(user: User, prepared: PreparedDocument) -> Paper:
-    require_verified(user)
+def _publish(
+    user: User, prepared: PreparedDocument, *, management_digest: str | None = None
+) -> Paper:
+    if management_digest is None:
+        require_verified(user)
+    elif user.is_active or not user.email.endswith("@guest.invalid"):
+        raise PermissionDenied
     from .licensing import require_agreement, LICENSES, VERSION, document_hash
     from .models import PaperLicense
 
@@ -71,7 +76,7 @@ def _publish(user: User, prepared: PreparedDocument) -> Paper:
         raise ValidationError(
             "Choose a content license for the new paper.", code="license_required"
         )
-    paper = Paper.objects.create(owner=user)
+    paper = Paper.objects.create(owner=user, management_digest=management_digest)
     PaperLicense.objects.create(
         paper=paper,
         actor=user,
@@ -189,9 +194,13 @@ def _propose(
     return submission
 
 
-@transaction.atomic
 def decide(user: User, submission_id: UUID, action: str) -> Decision:
     require_verified(user)
+    return _decide(user, submission_id, action)
+
+
+@transaction.atomic
+def _decide(user: User, submission_id: UUID, action: str) -> Decision:
     proposal = Submission.objects.select_related("paper").get(
         pk=submission_id, paper__is_hidden=False
     )

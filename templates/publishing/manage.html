@@ -1,0 +1,31 @@
+{% extends "base.html" %}{% load static %}
+{% block head %}{% if management_key %}<script defer src="{% static 'management-key.js' %}"></script>{% endif %}{% endblock %}
+{% block title %}Manage paper · Peerpedia{% endblock %}
+{% block content %}
+<div class="form-layout">
+  <header class="page-heading">
+    <h1>{% if management_key %}Paper published{% else %}Manage paper{% endif %}</h1>
+    <p>{{ paper.current.title }}</p>
+  </header>
+  {% if management_key %}
+    <div class="field">
+      <label for="management-key">Private management key</label>
+      <input id="management-key" type="text" autocomplete="off" readonly value="{{ management_key }}">
+      <p class="help">Save this key now. It is shown only once. Anyone with the key can manage this paper.</p>
+    </div>
+    <div class="actions">
+      <button type="button" class="button" id="copy-key" hidden>Copy key</button>
+      <a href="{{ paper.get_absolute_url }}">View paper</a>
+    </div>
+  {% else %}
+    <form method="post">{% csrf_token %}
+      <div class="field">
+        <label for="management-key">Private management key</label>
+        <input id="management-key" name="key" type="password" required autocomplete="off">
+        {% if invalid %}<p class="field-errors" role="alert">Invalid key for this paper.</p>{% endif %}
+      </div>
+      <div class="actions"><button class="button">Manage paper</button><a href="{{ paper.get_absolute_url }}">Cancel</a></div>
+    </form>
+  {% endif %}
+</div>
+{% endblock %}

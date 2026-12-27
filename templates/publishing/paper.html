@@ -43,7 +43,7 @@
     <div class="section-heading"><h1>History</h1>{% if history_page.paginator.count > 1 %}<a href="{% url 'compare' paper.pk %}">Compare versions</a>{% endif %}</div>
     {% for item in history_page %}<article class="history-row"><div>
       <h2 class="entry-title"><a href="{{ item.get_absolute_url }}">{{ item.explanation|truncatechars:140 }}</a></h2>
-      <p class="meta-line">{{ item.contributor_name }} · {{ item.decision.created_at|date:'j M Y' }} · <code>{{ item.public_id }}</code></p>
+      <p class="meta-line">{{ item.contributor_name }} · {{ item.decision.created_at|date:'j M Y' }} <code>{{ item.public_id }}</code></p>
       <a href="{{ item.read_url }}{% if item.chapters and user.is_authenticated %}?resume=1{% endif %}"{% if item.chapters and not user.is_authenticated %} data-resume-paper="{{ paper.pk }}"{% endif %}>Read this version</a>
     </div>{% if item.pk == paper.current_id %}<span class="status accepted">Current</span>
     {% elif can_restore %}

@@ -38,13 +38,13 @@
     {% endif %}
     {% include "includes/diff.html" %}
   </details>
-  {% if submission.status == 'pending' and user.is_authenticated and user.email_verified %}
-    {% if user.pk == paper.owner_id or user.pk == submission.contributor_id %}
+  {% if submission.status == 'pending' %}
+    {% if manages or user.pk == submission.contributor_id and user.email_verified %}
       <section class="decision-panel">
-        {% if user.pk == paper.owner_id %}<h2>Review decision</h2><p>Accepting makes this version the paper’s current text.</p>{% endif %}
+        {% if manages %}<h2>Review decision</h2><p>Accepting makes this version the paper’s current text.</p>{% endif %}
         <form method="post" action="{% url 'decision' submission.pk %}" class="actions">
           {% csrf_token %}
-          {% if user.pk == paper.owner_id %}
+          {% if manages %}
             <button class="button" name="action" value="accepted"{% if stale %} disabled{% endif %}>Accept proposal</button>
             <button class="button secondary" name="action" value="rejected">Reject proposal</button>
           {% endif %}

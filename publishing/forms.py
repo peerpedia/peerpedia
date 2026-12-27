@@ -2,6 +2,7 @@ from typing import Any
 
 from django import forms
 from django.conf import settings
+from django.core.files.uploadedfile import UploadedFile
 from .rendering import has_images
 from .subjects import ALIASES, METADATA_FIELDS, choices
 
@@ -64,7 +65,7 @@ class UploadForm(forms.Form):
         data["secondary_categories"] = sorted(secondary)
         return data
 
-    def clean_file(self):
+    def clean_file(self: "UploadForm") -> UploadedFile:
         upload = self.cleaned_data["file"]
         if not upload.name.lower().endswith(".md"):
             raise forms.ValidationError("Upload a Markdown file ending in .md.")
@@ -76,12 +77,12 @@ class UploadForm(forms.Form):
             raise forms.ValidationError("Save your Markdown using UTF-8 encoding.")
         if not source.strip() or "\x00" in source:
             raise forms.ValidationError("Upload a nonempty text document.")
+        self.markdown = source
         if has_images(source):
             raise forms.ValidationError(
                 "Images are not supported in this release. Remove image references before submitting."
             )
         # Raw HTML is displayed as text rather than interpreted.
-        self.markdown = source
         return upload
 
     def submission_data(self):
@@ -94,6 +95,29 @@ class UploadForm(forms.Form):
             "primary_category": self.cleaned_data["primary_category"],
             "secondary_categories": self.cleaned_data["secondary_categories"],
         }
+
+
+class GuestUploadForm(UploadForm):
+    corresponding_author = forms.RegexField(
+        r"^[^\x00-\x1f\x7f-\x9f\u2028\u2029]+$",
+        max_length=100,
+        label="Corresponding author",
+        error_messages={"invalid": "Enter one name."},
+    )
+    authors = forms.CharField(
+        label="Coauthors (optional)",
+        required=False,
+        max_length=1899,
+        widget=forms.Textarea(attrs={"rows": 2}),
+        help_text="One name per line.",
+    )
+
+    def submission_data(self: "GuestUploadForm") -> dict[str, Any]:
+        data = super().submission_data()
+        data["authors"] = (
+            " ".join(self.cleaned_data["corresponding_author"].split()) + "\n" + data["authors"]
+        ).strip()
+        return data
 
 
 class ReviewForm(forms.Form):
