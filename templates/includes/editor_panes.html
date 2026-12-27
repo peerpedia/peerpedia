@@ -1,0 +1,15 @@
+  <div class="editor-panes">
+    <div>
+      <div class="pane-title"><label for="id_markdown">Markdown</label>{% if upload %}
+        <label class="import-source">Import .md<input type="file" name="file" id="id_file" accept=".md" aria-label="Markdown document:"></label>
+      {% else %}<button type="reset">Reset changes</button>{% endif %}</div>
+      {% if upload %}
+        <textarea id="id_markdown" name="source" aria-label="Markdown source" spellcheck="false" maxlength="1048576">{{ source }}</textarea>
+      {% else %}{{ form.markdown }}{% endif %}
+    </div>
+    <section aria-label="Live preview">
+      <div class="pane-title">Preview <span role="status" id="preview-status">Loading…</span></div>
+      <div id="preview-body" class="markdown-body peerpedia-article" tabindex="0"></div>
+    </section>
+  </div>
+{{ preview|json_script:"preview-input" }}

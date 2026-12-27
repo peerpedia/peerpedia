@@ -16,10 +16,12 @@ from django.urls import reverse
 from django.utils.safestring import mark_safe
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_http_methods, require_POST
+from accounts.models import User
 from accounts.security import limited, verified_required
+from .guest_papers import manages, paper_action, publish_guest
 from .editor import GuestForm
-from .forms import CommentForm, ReviewForm, UploadForm
-from .licensing import PublicationConsentForm, agreement_required
+from .forms import CommentForm, GuestUploadForm, ReviewForm, UploadForm
+from .licensing import AcceptanceForm, PublicationConsentForm, agreement_required
 from .models import (
     author_credits,
     Comment,
@@ -31,7 +33,7 @@ from .models import (
     PullRequestCommit,
 )
 from .documents import PreparedDocument, prepare
-from .services import decide, propose, publish
+from .services import _decide, propose, publish
 from .subjects import (
     METADATA_FIELDS,
     filter_choices,
@@ -95,7 +97,11 @@ def paper_detail(
     page = request.GET.get("page")
     from .wiki import can_restore
 
-    context: dict[str, Any] = {"paper": paper, "can_restore": can_restore(request, paper)}
+    context: dict[str, Any] = {
+        "paper": paper,
+        "can_restore": can_restore(request, paper),
+        "manages": manages(request, paper),
+    }
     if tab == "submissions":
         proposals = paper.submissions.filter(base__isnull=False, head_of__isnull=False)
         context["submission_page"] = Paginator(proposals, 25).get_page(page)
@@ -330,18 +336,26 @@ def manifest(request, submission_id):
 
 
 @never_cache
-@verified_required
-@limited("upload", limit=40, seconds=3600)
-@agreement_required
 @require_http_methods(["GET", "POST"])
 def upload(request: HttpRequest, paper_id: uuid.UUID | None = None) -> HttpResponse:
+    if paper_id or request.user.is_authenticated:
+        return verified_required(agreement_required(upload_form))(request, paper_id)
+    return upload_form(request, None)
+
+
+@limited("upload", limit=40, seconds=3600)
+def upload_form(request: HttpRequest, paper_id: uuid.UUID | None) -> HttpResponse:
+    guest = request.user.is_anonymous
+    salt = "upload-preview"
+    if guest and request.method == "POST":
+        salt += ":" + request.session.setdefault("upload_id", uuid.uuid4().hex)
     paper = get_object_or_404(public_papers(), pk=paper_id) if paper_id else None
     action = request.POST.get("action")
     token = request.POST.get("token", "")
     previous = None
     if token or action in {"edit", "confirm"}:
         try:
-            previous = signing.loads(token, salt="upload-preview", max_age=3600)
+            previous = signing.loads(token, salt=salt, max_age=3600)
             if previous["user"] != request.user.pk or previous["paper"] != (
                 str(paper.pk) if paper else None
             ):
@@ -390,9 +404,17 @@ def upload(request: HttpRequest, paper_id: uuid.UUID | None = None) -> HttpRespo
         filename = previous.get("filename", "paper.md")
         initial.update(previous["data"])
         initial["file"] = SimpleUploadedFile(filename, previous["data"]["markdown"].encode())
-    form = UploadForm(
+        if guest:
+            initial["corresponding_author"], _, initial["authors"] = initial["authors"].partition(
+                "\n"
+            )
+    files = request.FILES
+    if reviewing and not files and "source" in request.POST:
+        source = request.POST["source"].replace("\r\n", "\n").replace("\r", "\n")
+        files = {"file": SimpleUploadedFile("paper.md", source.encode())}
+    form = (GuestUploadForm if guest else UploadForm)(
         request.POST if reviewing else None,
-        request.FILES if reviewing else None,
+        files if reviewing else None,
         initial=initial,
         initial_publication=paper is None,
     )
@@ -430,14 +452,29 @@ def upload(request: HttpRequest, paper_id: uuid.UUID | None = None) -> HttpRespo
                     "data": data,
                     "filename": form.cleaned_data["file"].name,
                 }
-                token = signing.dumps(payload, salt="upload-preview", compress=True)
+                token = signing.dumps(payload, salt=salt, compress=True)
                 return upload_preview(
                     request, paper, prepared, token, PublicationConsentForm(paper=paper)
                 )
+    source = getattr(form, "markdown", request.POST.get("source", initial.get("markdown", "")))
+    if reviewing and "file" in form.cleaned_data:
+        filename = form.cleaned_data["file"].name
     return render(
         request,
         "publishing/upload.html",
-        {"form": form, "paper": paper, "previous_token": token, "filename": filename},
+        {
+            "form": form,
+            "paper": paper,
+            "previous_token": token,
+            "filename": filename,
+            "source": source,
+            "preview": {
+                "pages": [{"id": "main", "title": "", "markdown": ""}],
+                "index": 0,
+                "bibliography": "",
+                "numberSections": False,
+            },
+        },
     )
 
 
@@ -451,6 +488,7 @@ def upload_preview(
     status: int = 200,
 ) -> HttpResponse:
     data = prepared.data
+    guest = request.user.is_anonymous
     return render(
         request,
         "publishing/preview.html",
@@ -459,7 +497,13 @@ def upload_preview(
             "data": data,
             "credits": paper.credits_for_display
             if paper
-            else author_credits(request.user.username, data["authors"]),
+            else author_credits(
+                data["authors"].splitlines()[0] if guest else request.user.username, data["authors"]
+            ),
+            "guest_form": AcceptanceForm(request.POST if status == 400 else None)
+            if guest
+            else None,
+            "guest_publication": guest,
             "token": token,
             "consent_form": consent,
             "subjects": subject_links(data["primary_category"], data["secondary_categories"]),
@@ -475,7 +519,7 @@ def confirm_upload(
     request: HttpRequest, paper: Paper | None, payload: dict[str, Any], token: str
 ) -> HttpResponse:
     data = payload["data"]
-    existing = Submission.objects.filter(pk=data["id"], contributor=request.user).first()
+    existing = Submission.objects.filter(pk=data["id"]).first()
     if existing:
         return redirect(existing.get_absolute_url() if paper else existing.paper.get_absolute_url())
     consent = PublicationConsentForm(request.POST, paper=paper)
@@ -486,7 +530,9 @@ def confirm_upload(
             raise ValidationError(
                 "This paper has a newer accepted version. Download it before submitting your changes."
             )
-        if not consent.is_valid():
+        if not consent.is_valid() or (
+            request.user.is_anonymous and not AcceptanceForm(request.POST).is_valid()
+        ):
             prepared = prepare(data, paper.current if paper else None)
             return upload_preview(request, paper, prepared, token, consent, status=400)
         if paper:
@@ -498,7 +544,10 @@ def confirm_upload(
                 "Changes published." if paper.wiki_enabled else "Proposal submitted for review.",
             )
             return redirect(submission.get_absolute_url())
-        new_paper = publish(request.user, {**data, "license": consent.code()})
+        publication = {**data, "license": consent.code()}
+        if request.user.is_anonymous:
+            return publish_guest(request, publication, data["authors"].splitlines()[0])
+        new_paper = publish(request.user, publication)
     except ValidationError as error:
         return render(
             request,
@@ -512,7 +561,7 @@ def confirm_upload(
             status=409,
         )
     except IntegrityError:
-        existing = Submission.objects.filter(pk=data["id"], contributor=request.user).first()
+        existing = Submission.objects.filter(pk=data["id"]).first()
         if existing:
             return redirect(
                 existing.get_absolute_url() if paper else existing.paper.get_absolute_url()
@@ -553,6 +602,7 @@ def submission_detail(request: HttpRequest, submission_id: uuid.UUID) -> HttpRes
         {
             "submission": submission,
             "paper": submission.paper,
+            "manages": manages(request, submission.paper),
             "diff": selected_change["diff"]
             if selected_change
             else diff_lines(base.markdown if base else "", submission.markdown),
@@ -579,12 +629,12 @@ def pull_request_detail(request, pr_id):
     return submission_detail(request, pr.head_id)
 
 
-@verified_required
 @require_POST
-def decision(request, submission_id):
+@paper_action
+def decision(request: HttpRequest, actor: User, submission_id: uuid.UUID) -> HttpResponse:
     submission = get_object_or_404(submission_queryset(), pk=submission_id)
     try:
-        decide(request.user, submission_id, request.POST.get("action"))
+        _decide(actor, submission_id, request.POST.get("action", ""))
     except ValidationError as error:
         messages.error(request, " ".join(error.messages))
     else:

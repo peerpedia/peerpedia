@@ -5,12 +5,12 @@
 .editor-chapters a[aria-current] { font-weight:700; }
 .editor-panes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1.5rem; margin:.5rem 0; }
 .pane-title { display:flex; justify-content:space-between; align-items:center; gap:1rem; min-height:44px; font:600 .9rem var(--sans); }
-.pane-title button,#preview-status { border:0; padding:0; color:var(--accent); background:none; font:400 .82rem var(--sans); }
+.pane-title button,.import-source,#preview-status { border:0; padding:0; color:var(--accent); background:none; font:400 .82rem var(--sans); }
 .pane-title button { min-height:44px; }
 .pane-title button:hover { text-decoration:underline; }
 #preview-status.error { color:var(--alert); overflow-wrap:anywhere; }
 #id_markdown,#preview-body,.editor-panes .cm-editor { height:clamp(23rem,56vh,50rem); border:1px solid var(--line); margin:0; }
-#id_markdown,#preview-body { display:block; overflow:auto; padding:1.25rem; }
+#id_markdown:not([hidden]),#preview-body { display:block; overflow:auto; padding:1.25rem; }
 .editor-panes .cm-editor { font:.94rem/1.65 var(--mono); background:var(--paper); }
 .editor-panes .cm-editor.cm-focused { outline:2px solid var(--accent); outline-offset:2px; }
 .editor-panes .cm-editor :is(.cm-scroller,.cm-content) { font:inherit; }
@@ -30,3 +30,16 @@
   #id_markdown,#preview-body { padding:.8rem; }
   #id_markdown,.editor-panes .cm-editor { font-size:1rem; }
 }
+
+.import-source { position:relative; cursor:pointer; display:inline-flex; align-items:center; min-height:44px; text-decoration:underline; text-underline-offset:.22em; }
+.import-source input { position:absolute; inset:0; width:100%; height:100%; cursor:pointer; opacity:0; }
+.import-source:focus-within { outline:2px solid var(--accent); }
+#id_markdown { width:100%; }
+.upload-form :is(.cm-editor,#id_markdown,#preview-body) { height:clamp(15rem,42dvh,35rem); }
+@media (max-width:760px) {
+  .upload-form :is(.cm-editor,#id_markdown,#preview-body) { height:30dvh; min-height:12rem; }
+  .upload-form .editor-panes:has(.cm-placeholder) section { display:none; }
+}
+#source-name:not(:empty) { margin-right:.6rem; }
+.paper-fields { max-width:44rem; }
+.upload-form .actions { margin-top:1rem; }

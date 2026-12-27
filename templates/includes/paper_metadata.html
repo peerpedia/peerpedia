@@ -20,7 +20,11 @@
         {% with rights=paper.current.licensing %}<dt>License</dt><dd><a rel="license" href="{{ rights.url }}">{{ rights.label }}</a>{% if rights.declaration %} · Declared by {{ rights.declaration.actor }} on {{ rights.declaration.declared_at }}{% endif %}</dd>{% endwith %}
       </dl>
       <div class="inline-links">{% if user.is_authenticated and paper.wiki_enabled %}<a href="{% url 'propose' paper.pk %}">{% include "includes/upload_title.html" %}</a>{% endif %}<a href="{{ paper.current.download_url }}">Download {% if paper.current.chapters or paper.current.bibliography %}source files{% else %}Markdown{% endif %}</a><a href="?tab=submissions">Proposed changes</a>{% if not paper.wiki_enabled %}<a href="?tab=history">History</a>{% endif %}</div>
-      {% if user.pk == paper.owner_id %}
+      {% if paper.management_digest %}
+        {% if manages %}<form method="post" action="{% url 'manage_paper' paper.pk %}">{% csrf_token %}<button class="button secondary" name="action" value="lock">End management session</button></form>
+        {% else %}<a href="{% url 'manage_paper' paper.pk %}">Manage paper</a>{% endif %}
+      {% endif %}
+      {% if manages %}
         <form method="post" action="{% url 'wiki_mode' paper.pk %}">
           {% csrf_token %}<input type="hidden" name="base" value="{{ paper.current_id }}">
           <button class="button secondary" name="mode" value="{% if paper.wiki_enabled %}off{% else %}on{% endif %}">{% if paper.wiki_enabled %}Disable wiki editing{% else %}Enable wiki editing{% endif %}</button>

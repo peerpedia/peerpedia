@@ -49,7 +49,9 @@ class AccountTests(TestCase):
         from publishing.licensing import VERSION
 
         target = reverse("publish")
-        login_page = self.client.get(target, follow=True)
+        login = reverse("login") + "?next=" + target
+        self.assertContains(self.client.get(target), login)
+        login_page = self.client.get(login)
         self.assertContains(login_page, reverse("signup", query={"next": target}))
         signup_page = self.client.get(reverse("signup"), {"next": target})
         self.assertContains(signup_page, reverse("login", query={"next": target}))

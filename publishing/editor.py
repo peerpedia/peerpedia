@@ -75,8 +75,14 @@ def accept_guest(user: User) -> User:
 
 
 def returning_editor(request: HttpRequest, paper: Paper) -> User | None:
+    from .guest_papers import manages
+
+    if request.user.is_authenticated:
+        return None
+    if paper.management_digest and manages(request, paper) and acceptance(paper.owner):
+        return paper.owner
     key = request.session.get("guest_key")
-    if not paper.wiki_enabled or request.user.is_authenticated or not key:
+    if not paper.wiki_enabled or not key:
         return None
     guest = User.objects.filter(email=f"{key}@guest.invalid", is_active=False).first()
     return guest if guest and acceptance(guest) else None

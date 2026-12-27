@@ -29,7 +29,7 @@
     <form method="post">
       {% csrf_token %}
       <input type="hidden" name="token" value="{{ token }}">
-      {% if returning_guest %}<p class="help">Posting as {{ returning_guest.username }}</p>{% endif %}
+      {% if returning_guest %}<p class="help">Posting as {% if returning_guest.pk == paper.owner_id %}{{ paper.corresponding_name }}{% else %}{{ returning_guest.username }}{% endif %}</p>{% endif %}
       {% include "includes/guest.html" %}
       {% include "includes/publication_consent.html" %}
       <div class="actions">

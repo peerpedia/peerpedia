@@ -22,6 +22,15 @@ class Paper(models.Model):
     accepted_at = models.DateTimeField(default=timezone.now, db_index=True)
     is_hidden = models.BooleanField(default=False, db_index=True)
 
+    management_digest = models.CharField(max_length=64, null=True, editable=False)
+
+    @property
+    def corresponding_name(self: "Paper") -> str:
+        name = self.owner.username
+        if self.management_digest:
+            return name.removeprefix("Guest · ").rpartition(" · ")[0]
+        return name
+
     wiki_enabled_at = models.DateTimeField(null=True, editable=False)
 
     @property
@@ -134,7 +143,7 @@ def published_byline(paper: Paper, rows: "Iterable[Submission]") -> Byline:
     history = iter(rows)
     original = next(history, None)
     return author_credits(
-        paper.owner.username, original.authors if original else "", history, paper.owner_id
+        paper.corresponding_name, original.authors if original else "", history, paper.owner_id
     )
 
 
@@ -233,7 +242,7 @@ class Submission(FrozenRecord):
         from .queries import published_credits
 
         if self.status != "accepted":
-            return author_credits(self.paper.owner.username, self.authors)
+            return author_credits(self.paper.corresponding_name, self.authors)
         return published_byline(
             self.paper,
             published_credits().filter(

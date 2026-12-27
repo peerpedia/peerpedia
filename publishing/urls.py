@@ -1,7 +1,7 @@
 from django.urls import path
 from django.views.generic import RedirectView, TemplateView
 from . import views, drafts, notifications
-from . import editor, licensing, reading, wiki
+from . import editor, licensing, reading, wiki, guest_papers
 
 urlpatterns = [
     path("submissions/<paper_code:public_id>/", views.snapshot_detail, name="snapshot"),
@@ -23,6 +23,7 @@ urlpatterns = [
         views.read_version,
         name="read_version",
     ),
+    path("papers/<uuid:paper_id>/manage/", guest_papers.manage, name="manage_paper"),
     path("papers/<uuid:paper_id>/wiki/", wiki.mode, name="wiki_mode"),
     path("papers/<uuid:paper_id>/restore/<uuid:version_id>/", wiki.restore, name="restore_version"),
     path("papers/<uuid:paper_id>/progress/", reading.progress, name="reading_progress"),

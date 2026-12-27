@@ -10,34 +10,29 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
 
-from accounts.security import limited, verified_required
+from accounts.security import limited
+from accounts.models import User
 from .documents import PreparedDocument, prepare
-from .licensing import agreement_required
+from .guest_papers import manages, paper_action
 from .models import ModerationEvent, Paper, RenderedSubmission, Submission
 from .queries import public_papers
-from .services import propose
+from .services import _propose
 from .subjects import METADATA_FIELDS
 
 
 def can_restore(request: HttpRequest, paper: Paper) -> bool:
     user = request.user
-    return (
-        paper.wiki_enabled
-        and user.is_authenticated
-        and (
-            user.pk == paper.owner_id
-            or (user.is_staff and user.has_perm("publishing.change_paper"))
-        )
+    return paper.wiki_enabled and (
+        manages(request, paper) or (user.is_staff and user.has_perm("publishing.change_paper"))
     )
 
 
 @require_POST
-@verified_required
-@agreement_required
+@paper_action
 @transaction.atomic
-def mode(request: HttpRequest, paper_id: UUID) -> HttpResponse:
+def mode(request: HttpRequest, actor: User, paper_id: UUID) -> HttpResponse:
     paper = get_object_or_404(Paper.objects.select_for_update(), pk=paper_id, is_hidden=False)
-    if paper.owner_id != request.user.pk:
+    if paper.owner_id != actor.pk:
         raise PermissionDenied
     value = request.POST.get("mode")
     if value not in ("on", "off") or request.POST.get("base") != str(paper.current_id):
@@ -47,7 +42,7 @@ def mode(request: HttpRequest, paper_id: UUID) -> HttpResponse:
         paper.wiki_enabled_at = timezone.now() if enabled else None
         paper.save(update_fields=["wiki_enabled_at"])
         ModerationEvent.objects.create(
-            actor=request.user,
+            actor=actor,
             target=f"paper:{paper.pk}",
             reason=f"Wiki editing {value} at {paper.current_id}",
         )
@@ -75,10 +70,9 @@ def restored_document(target: Submission, paper: Paper) -> PreparedDocument:
 
 
 @require_POST
-@verified_required
-@agreement_required
+@paper_action
 @limited("restore", 20, 3600)
-def restore(request: HttpRequest, paper_id: UUID, version_id: UUID) -> HttpResponse:
+def restore(request: HttpRequest, actor: User, paper_id: UUID, version_id: UUID) -> HttpResponse:
     paper = get_object_or_404(public_papers(), pk=paper_id)
     if not can_restore(request, paper):
         raise PermissionDenied
@@ -88,8 +82,14 @@ def restore(request: HttpRequest, paper_id: UUID, version_id: UUID) -> HttpRespo
             raise ValidationError("Refresh the history before restoring this version.")
         if target.licensing["code"] != paper.current.licensing["code"]:
             raise ValidationError("The version has a different license.")
-        propose(
-            request.user, paper.pk, paper.current_id, restored_document(target, paper), direct=True
+        _propose(
+            actor,
+            paper.pk,
+            paper.current_id,
+            restored_document(target, paper),
+            pull_request_id=None,
+            expected_head=None,
+            direct=True,
         )
     except ValidationError as exc:
         return render(
